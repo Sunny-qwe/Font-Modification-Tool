@@ -20,6 +20,7 @@ struct SpringPressButtonStyle: ButtonStyle {
 
 struct MainTabView: View {
     @EnvironmentObject var store: FontStudioStore
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTab: Int = 0
     @State private var tabScales: [Int: CGFloat] = [:]
     @State private var tabOffsets: [Int: CGFloat] = [:]
@@ -103,7 +104,7 @@ struct MainTabView: View {
     }
 
     private var floatingCapsuleTabBar: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(tabs) { tab in
                 let isSelected = (selectedTab == tab.id)
                 let iconScale = tabScales[tab.id] ?? 1.0
@@ -112,28 +113,29 @@ struct MainTabView: View {
                 Button {
                     triggerTabBounce(for: tab.id)
                     if selectedTab != tab.id {
-                        withAnimation(.spring(response: 0.38, dampingFraction: 0.64, blendDuration: 0.08)) {
+                        withAnimation(.spring(response: 0.36, dampingFraction: 0.66, blendDuration: 0.08)) {
                             selectedTab = tab.id
                         }
                     }
                 } label: {
-                    VStack(spacing: 3) {
+                    VStack(spacing: 2.5) {
                         Image(systemName: isSelected ? tab.activeIcon : tab.icon)
-                            .font(.system(size: 19, weight: isSelected ? .semibold : .medium))
-                            .frame(height: 22)
+                            .font(.system(size: 18, weight: isSelected ? .semibold : .medium))
+                            .frame(height: 21)
                             .scaleEffect(iconScale)
                             .offset(y: iconYOffset)
                         Text(tab.title)
                             .font(.system(size: 10.5, weight: isSelected ? .bold : .semibold))
+                            .lineLimit(1)
                     }
                     .foregroundColor(isSelected ? .accentColor : Color.primary.opacity(0.68))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
+                    .frame(minWidth: isSelected ? 88 : 56, maxWidth: .infinity)
+                    .padding(.vertical, 6.5)
                     .background(
                         ZStack {
                             if isSelected {
                                 Capsule(style: .continuous)
-                                    .fill(Color.primary.opacity(0.065))
+                                    .fill(colorScheme == .dark ? Color.white.opacity(0.14) : Color(UIColor.systemGray5).opacity(0.78))
                                     .matchedGeometryEffect(id: "floatingActiveTabPill", in: tabNamespace)
                             }
                         }
@@ -143,21 +145,17 @@ struct MainTabView: View {
                 .buttonStyle(SpringPressButtonStyle(pressedScale: 0.92))
             }
         }
-        .padding(5)
+        .padding(4.5)
         .background(
             Capsule(style: .continuous)
-                .fill(.ultraThinMaterial)
+                .fill(colorScheme == .dark ? Color(UIColor.secondarySystemGroupedBackground).opacity(0.92) : Color.white.opacity(0.95))
                 .overlay(
                     Capsule(style: .continuous)
-                        .fill(Color(UIColor.secondarySystemGroupedBackground).opacity(0.75))
+                        .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.6)
                 )
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.6)
-                )
-                .shadow(color: Color.black.opacity(0.10), radius: 18, x: 0, y: 6)
+                .shadow(color: Color.black.opacity(0.09), radius: 16, x: 0, y: 5)
         )
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 12)
         .padding(.bottom, 6)
     }
 }
