@@ -7,9 +7,22 @@ private struct FloatingTabDescriptor: Identifiable {
     let activeIcon: String
 }
 
+/// Tactile press-down spring squish button style (works on iOS 15+)
+struct SpringPressButtonStyle: ButtonStyle {
+    var pressedScale: CGFloat = 0.86
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? pressedScale : 1.0)
+            .animation(.spring(response: 0.24, dampingFraction: 0.48), value: configuration.isPressed)
+    }
+}
+
 struct MainTabView: View {
     @EnvironmentObject var store: FontStudioStore
     @State private var selectedTab: Int = 0
+    @State private var tabScales: [Int: CGFloat] = [:]
+    @State private var tabOffsets: [Int: CGFloat] = [:]
     @Namespace private var tabNamespace
 
     private let tabs: [FloatingTabDescriptor] = [
@@ -22,7 +35,6 @@ struct MainTabView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            // Keep all 5 tabs alive in memory so user input & files persist across tab switches
             ZStack {
                 ConvertSplitView()
                     .opacity(selectedTab == 0 ? 1 : 0)
@@ -67,14 +79,40 @@ struct MainTabView: View {
         }
     }
 
+    private func triggerTabBounce(for id: Int) {
+        Haptics.light()
+        // 1. Instant tactile squish
+        withAnimation(.spring(response: 0.14, dampingFraction: 0.65)) {
+            tabScales[id] = 0.78
+            tabOffsets[id] = 1.5
+        }
+        // 2. Elastic spring overshoot pop & lift
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            withAnimation(.interpolatingSpring(stiffness: 380, damping: 13)) {
+                tabScales[id] = 1.26
+                tabOffsets[id] = -4.0
+            }
+        }
+        // 3. Rebound settle with soft elastic bounce
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.21) {
+            withAnimation(.interpolatingSpring(stiffness: 280, damping: 12)) {
+                tabScales[id] = 1.0
+                tabOffsets[id] = 0.0
+            }
+        }
+    }
+
     private var floatingCapsuleTabBar: some View {
         HStack(spacing: 2) {
             ForEach(tabs) { tab in
                 let isSelected = (selectedTab == tab.id)
+                let iconScale = tabScales[tab.id] ?? 1.0
+                let iconYOffset = tabOffsets[tab.id] ?? 0.0
+
                 Button {
+                    triggerTabBounce(for: tab.id)
                     if selectedTab != tab.id {
-                        Haptics.light()
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.64, blendDuration: 0.08)) {
                             selectedTab = tab.id
                         }
                     }
@@ -83,6 +121,8 @@ struct MainTabView: View {
                         Image(systemName: isSelected ? tab.activeIcon : tab.icon)
                             .font(.system(size: 19, weight: isSelected ? .semibold : .medium))
                             .frame(height: 22)
+                            .scaleEffect(iconScale)
+                            .offset(y: iconYOffset)
                         Text(tab.title)
                             .font(.system(size: 10.5, weight: isSelected ? .bold : .semibold))
                     }
@@ -100,7 +140,7 @@ struct MainTabView: View {
                     )
                     .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SpringPressButtonStyle(pressedScale: 0.92))
             }
         }
         .padding(5)
@@ -127,31 +167,82 @@ struct UnifiedToolbarPill: View {
     let onReports: () -> Void
     let onSettings: () -> Void
 
+    @State private var reportsScale: CGFloat = 1.0
+    @State private var reportsAngle: Double = 0.0
+    @State private var settingsScale: CGFloat = 1.0
+    @State private var settingsAngle: Double = 0.0
+
+    private func triggerReportsBounce() {
+        Haptics.light()
+        withAnimation(.spring(response: 0.14, dampingFraction: 0.6)) {
+            reportsScale = 0.76
+            reportsAngle = -35
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            withAnimation(.interpolatingSpring(stiffness: 360, damping: 12)) {
+                reportsScale = 1.26
+                reportsAngle = 10
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+            onReports()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+            withAnimation(.interpolatingSpring(stiffness: 260, damping: 12)) {
+                reportsScale = 1.0
+                reportsAngle = 0
+            }
+        }
+    }
+
+    private func triggerSettingsBounce() {
+        Haptics.light()
+        withAnimation(.spring(response: 0.14, dampingFraction: 0.6)) {
+            settingsScale = 0.76
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            withAnimation(.interpolatingSpring(stiffness: 340, damping: 12)) {
+                settingsScale = 1.26
+                settingsAngle += 60
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+            onSettings()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+            withAnimation(.interpolatingSpring(stiffness: 260, damping: 12)) {
+                settingsScale = 1.0
+            }
+        }
+    }
+
     var body: some View {
         HStack(spacing: 18) {
             Button {
-                Haptics.light()
-                onReports()
+                triggerReportsBounce()
             } label: {
                 Image(systemName: "clock.arrow.circlepath")
                     .font(.system(size: 16, weight: .regular))
                     .foregroundColor(Color.primary.opacity(0.78))
+                    .scaleEffect(reportsScale)
+                    .rotationEffect(.degrees(reportsAngle))
                     .frame(width: 28, height: 34)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SpringPressButtonStyle(pressedScale: 0.85))
 
             Button {
-                Haptics.light()
-                onSettings()
+                triggerSettingsBounce()
             } label: {
                 Image(systemName: "gearshape")
                     .font(.system(size: 16, weight: .regular))
                     .foregroundColor(Color.primary.opacity(0.78))
+                    .scaleEffect(settingsScale)
+                    .rotationEffect(.degrees(settingsAngle))
                     .frame(width: 28, height: 34)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SpringPressButtonStyle(pressedScale: 0.85))
         }
         .padding(.horizontal, 14)
         .frame(height: 38)
