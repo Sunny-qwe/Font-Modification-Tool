@@ -138,13 +138,15 @@ final class JSEngineBridge {
             return (ctx, eng)
         }
         guard let url = Bundle.main.url(forResource: "tt_engine", withExtension: "js", subdirectory: "Engine")
-                ?? Bundle.main.url(forResource: "tt_engine", withExtension: "js"),
-              let script = try? String(contentsOf: url, encoding: .utf8) else {
-            throw EngineError.engineNotLoaded
+                ?? Bundle.main.url(forResource: "tt_engine", withExtension: "js") else {
+            throw EngineError.jsFailure("未找到内置引擎文件 Engine/tt_engine.js")
+        }
+        guard let script = try? String(contentsOf: url, encoding: .utf8) else {
+            throw EngineError.jsFailure("读取内置引擎脚本失败")
         }
 
         guard let vm = JSVirtualMachine(), let ctx = JSContext(virtualMachine: vm) else {
-            throw EngineError.engineNotLoaded
+            throw EngineError.jsFailure("JavaScriptCore 虚拟机初始化失败")
         }
 
         var loadError: String? = nil
@@ -153,16 +155,20 @@ final class JSEngineBridge {
         }
         ctx.evaluateScript(script)
         if let err = loadError {
-            throw EngineError.jsFailure(err)
+            throw EngineError.jsFailure("引擎脚本执行异常: \(err)")
         }
 
-        guard let eng = ctx.objectForKeyedSubscript("TrueTypeEngine"), !eng.isUndefined else {
-            throw EngineError.engineNotLoaded
+        let engFromGlobal = ctx.objectForKeyedSubscript("TrueTypeEngine")
+        let eng = (engFromGlobal != nil && !engFromGlobal!.isUndefined)
+            ? engFromGlobal
+            : ctx.evaluateScript("typeof TrueTypeEngine !== 'undefined' ? TrueTypeEngine : undefined")
+        guard let validEng = eng, !validEng.isUndefined, !validEng.isNull else {
+            throw EngineError.jsFailure("TrueTypeEngine 全局对象导出失败")
         }
 
         self.context = ctx
-        self.engineObj = eng
-        return (ctx, eng)
+        self.engineObj = validEng
+        return (ctx, validEng)
     }
 
     private func makeUint8Array(from data: Data, in context: JSContext) throws -> JSValue {
@@ -202,11 +208,10 @@ final class JSEngineBridge {
             throw EngineError.jsFailure("读取二进制长度失败")
         }
         if len == 0 { return Data() }
-        let offset = JSObjectGetTypedArrayByteOffset(ctxRef, objRef, &exc)
-        guard exc == nil, let ptr = JSObjectGetTypedArrayBytesPtr(ctxRef, objRef, &exc), exc == nil else {
+        guard let ptr = JSObjectGetTypedArrayBytesPtr(ctxRef, objRef, &exc), exc == nil else {
             throw EngineError.jsFailure("读取二进制指针失败")
         }
-        return Data(bytes: ptr.advanced(by: offset), count: len)
+        return Data(bytes: ptr, count: len)
     }
 
     private func invoke(_ method: String, args: [Any], in context: JSContext, engine: JSValue) throws -> JSValue {

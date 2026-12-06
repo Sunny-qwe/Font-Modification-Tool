@@ -22,6 +22,29 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Smoke-test tt_engine.js in Apple JavaScriptCore
+        run: |
+          swift - << 'EOF'
+          import Foundation
+          import JavaScriptCore
+
+          let script = try String(contentsOfFile: "FontStudioApp/Engine/tt_engine.js", encoding: .utf8)
+          let ctx = JSContext()!
+          var err: String? = nil
+          ctx.exceptionHandler = { _, e in err = e?.toString() }
+          ctx.evaluateScript(script)
+          precondition(err == nil, "JS load error: \(err ?? "")")
+          let eng = ctx.objectForKeyedSubscript("TrueTypeEngine")!
+          precondition(!eng.isUndefined && !eng.isNull, "TrueTypeEngine is undefined in JSContext!")
+          for m in ["parseMetadata", "scaleFont", "modifyDigits", "splitTTC", "mergeTTFBuffersToTTC", "deepInspect", "sha256Hex", "applyImageMaskToFont", "transformSingleGlyphInFont", "cloneGlyphInFont", "buildStoreZip"] {
+              let fn = eng.forProperty(m)!
+              precondition(!fn.isUndefined, "Missing method: \(m)")
+          }
+          let hash = eng.invokeMethod("sha256Hex", withArguments: [[0x61, 0x62, 0x63]])!.toString()!
+          precondition(hash == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256 mismatch: \(hash)")
+          print("[PASS] Apple JavaScriptCore loaded TrueTypeEngine + all 11 APIs + SHA-256 verified!")
+          EOF
+
       - name: Generate Xcode Project
         run: xcodegen generate
 
@@ -49,15 +72,15 @@ jobs:
 
       - name: Package .ipa
         run: |
-          rm -rf Payload FontStudio-v3.1.3-iOS.ipa
+          rm -rf Payload FontStudio-v3.1.4-iOS.ipa
           mkdir -p Payload
           cp -R "$PWD/build/Release-iphoneos/FontStudio.app" Payload/
-          zip -r -9 FontStudio-v3.1.3-iOS.ipa Payload
-          ls -lh FontStudio-v3.1.3-iOS.ipa
+          zip -r -9 FontStudio-v3.1.4-iOS.ipa Payload
+          ls -lh FontStudio-v3.1.4-iOS.ipa
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FontStudio-v3.1.3-iOS-IPA
-          path: FontStudio-v3.1.3-iOS.ipa
+          name: FontStudio-v3.1.4-iOS-IPA
+          path: FontStudio-v3.1.4-iOS.ipa
           retention-days: 90

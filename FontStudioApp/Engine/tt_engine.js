@@ -8,7 +8,7 @@
 // 5. 图片转矢量字形 (Dual-Grid 边界追踪 + RDP 简化 + TrueType 多轮廓写入)
 // 6. 批量按家族智能归类合并 TTC (Mode E) + 纯 JS SHA-256 指纹 + 高级体检
 // ============================================================================
-const TrueTypeEngine = (function () {
+var TrueTypeEngine = (function () {
     "use strict";
 
     // ------------------------------------------------------------------------
@@ -1808,6 +1808,9 @@ const TrueTypeEngine = (function () {
     };
 })();
 
+if (typeof globalThis !== "undefined") {
+    globalThis.TrueTypeEngine = TrueTypeEngine;
+}
 if (typeof module !== "undefined" && module.exports) {
     module.exports = TrueTypeEngine;
 }

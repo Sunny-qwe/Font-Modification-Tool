@@ -355,17 +355,21 @@ struct ConvertSplitView: View {
     private func loadConvertFiles(_ files: [PickedFile]) {
         isProcessing = true
         Task {
-            var loaded: [LoadedConvFont] = []
-            for f in files {
-                if let meta = try? await JSEngineBridge.shared.parseMetadata(data: f.data, filename: f.name) {
+            do {
+                var loaded: [LoadedConvFont] = []
+                for f in files {
+                    let meta = try await JSEngineBridge.shared.parseMetadata(data: f.data, filename: f.name)
                     loaded.append(LoadedConvFont(name: f.name, data: f.data, meta: meta))
                 }
+                convFiles = loaded
+                singleTTCResult = nil
+                batchResults = []
+                Haptics.success()
+            } catch {
+                errorMessage = error.localizedDescription
+                Haptics.error()
             }
-            convFiles = loaded
-            singleTTCResult = nil
-            batchResults = []
             isProcessing = false
-            Haptics.success()
         }
     }
 
