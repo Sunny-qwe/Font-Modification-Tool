@@ -132,20 +132,22 @@ struct CircularToolbarButton: View {
             action()
         } label: {
             Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 19, weight: .medium))
                 .foregroundColor(.primary)
-                .frame(width: 36, height: 36)
+                .frame(width: 42, height: 42)
                 .background(
                     Circle()
                         .fill(Color(UIColor.secondarySystemGroupedBackground))
                         .overlay(
                             Circle()
-                                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.6)
+                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.7)
                         )
-                        .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 2)
+                        .shadow(color: Color.black.opacity(0.09), radius: 8, x: 0, y: 3)
                 )
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .fixedSize()
     }
 }
 
@@ -154,8 +156,8 @@ struct StudioToolbarModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.toolbar {
-            ToolbarItemGroup(placement: .navigationBarTrailing) {
-                HStack(spacing: 8) {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                HStack(spacing: 10) {
                     CircularToolbarButton(systemImage: "clock.arrow.circlepath") {
                         store.showReportsSheet = true
                     }
