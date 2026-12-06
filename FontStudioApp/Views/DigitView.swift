@@ -175,6 +175,11 @@ struct DigitView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+        .onChange(of: store.routedSequence) { _ in
+            if let routed = store.routedFile, routed.tab == 2 {
+                loadFont(routed.file)
+            }
+        }
     }
 
     private func presetBtn(_ title: String, sub: String, pct: Double, w: Double, sp: Double, tint: Color) -> some View {

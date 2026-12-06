@@ -14,6 +14,8 @@ struct ScaleView: View {
     @State private var sourceMeta: FontMetadataResult? = nil
     @State private var scalePct: Double = 90
     @State private var extraSpacing: Double = 0
+    @State private var globalWeight: Double = 0
+    @State private var globalYOffset: Double = 0
     @State private var isProcessing = false
     @State private var result: ScaleResult? = nil
     @State private var origCGFont: CGFont? = nil
@@ -137,6 +139,30 @@ struct ScaleView: View {
                                 Slider(value: $extraSpacing, in: -100...200, step: 5)
                             }
 
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text("全局笔画粗细 (解决细体发虚)")
+                                        .font(.subheadline)
+                                    Spacer()
+                                    Text("\(globalWeight >= 0 ? "+" : "")\(Int(globalWeight))")
+                                        .font(.subheadline.weight(.bold).monospacedDigit())
+                                        .foregroundColor(.accentColor)
+                                }
+                                Slider(value: $globalWeight, in: -40...80, step: 5)
+                            }
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text("全局基线上下微调 (Y 偏移)")
+                                        .font(.subheadline)
+                                    Spacer()
+                                    Text("\(globalYOffset >= 0 ? "+" : "")\(Int(globalYOffset)) 单位")
+                                        .font(.subheadline.weight(.bold).monospacedDigit())
+                                        .foregroundColor(.accentColor)
+                                }
+                                Slider(value: $globalYOffset, in: -200...200, step: 10)
+                            }
+
                             PrimaryActionButton(
                                 title: "启动 \(Int(scalePct))% 物理轮廓真缩放",
                                 icon: "arrow.up.left.and.arrow.down.right",
@@ -228,6 +254,11 @@ struct ScaleView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+        .onChange(of: store.routedSequence) { _ in
+            if let routed = store.routedFile, routed.tab == 1 {
+                loadFont(routed.file)
+            }
+        }
     }
 
     private func previewThumbBtn(_ label: String, icon: String, color: Color, file: String) -> some View {
@@ -284,19 +315,22 @@ struct ScaleView: View {
         isProcessing = true
         let factor = scalePct / 100.0
         let sp = Int(extraSpacing)
+        let w = globalWeight
+        let yOff = Int(globalYOffset)
         Task {
             do {
-                let res = try await JSEngineBridge.shared.scaleFont(data: src.data, factor: factor, extraSpacing: sp)
+                let res = try await JSEngineBridge.shared.scaleFont(data: src.data, factor: factor, extraSpacing: sp, weightDelta: w, yOffset: yOff)
                 let previewTTF = try await JSEngineBridge.shared.previewTTFData(from: res.data)
                 scaledCGFont = FontStudioStore.makeCGFont(fromTTFData: previewTTF)
                 result = res
 
                 let ext = res.isTTC ? ".ttc" : ".ttf"
                 let base = (src.name as NSString).deletingPathExtension
-                let outName = "\(base)_\(Int(scalePct))%字号\(ext)"
+                let suffix = (w != 0 ? "_粗\(Int(w))" : "") + (yOff != 0 ? "_基线\(yOff)" : "")
+                let outName = "\(base)_\(Int(scalePct))%字号\(suffix)\(ext)"
                 store.recordTask(
-                    mode: "实际字形物理缩放",
-                    summary: "目标 \(Int(scalePct))% | 实测宽 \(String(format: "%.4f", res.avgWRatio))x / 高 \(String(format: "%.4f", res.avgHRatio))x | \(res.numGlyphs) 字形",
+                    mode: "实际字形物理缩放 / 加粗 / 基线",
+                    summary: "比例 \(Int(scalePct))% · 粗细 \(Int(w)) · 基线 \(yOff) | 实测宽 \(String(format: "%.4f", res.avgWRatio))x / 高 \(String(format: "%.4f", res.avgHRatio))x",
                     inputNames: [src.name],
                     outputName: outName,
                     outputData: res.data,
@@ -314,7 +348,10 @@ struct ScaleView: View {
     private func saveScaledFont(_ res: ScaleResult) {
         let ext = res.isTTC ? ".ttc" : ".ttf"
         let base = ((sourceFile?.name ?? "Font") as NSString).deletingPathExtension
-        let outName = "\(base)_\(Int(scalePct))%字号\(ext)"
+        let w = Int(globalWeight)
+        let yOff = Int(globalYOffset)
+        let suffix = (w != 0 ? "_粗\(w)" : "") + (yOff != 0 ? "_基线\(yOff)" : "")
+        let outName = "\(base)_\(Int(scalePct))%字号\(suffix)\(ext)"
         _ = try? store.saveAndShare(data: res.data, filename: outName)
     }
 }

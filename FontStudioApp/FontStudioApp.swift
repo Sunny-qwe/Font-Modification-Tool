@@ -8,6 +8,9 @@ struct FontStudioApp: App {
         WindowGroup {
             MainTabView()
                 .environmentObject(store)
+                .onOpenURL { url in
+                    store.handleIncomingURL(url)
+                }
         }
     }
 }

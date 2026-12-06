@@ -126,7 +126,7 @@ struct SettingsSheetView: View {
                     HStack {
                         Text("核心计算引擎")
                         Spacer()
-                        Text("TrueTypeEngine v3.1.0")
+                        Text("TrueTypeEngine v3.2.0")
                             .foregroundColor(.secondary)
                     }
                     HStack {

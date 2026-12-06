@@ -108,6 +108,57 @@ struct DeepInspectResult {
     let subReports: [SubfontInspectReport]
 }
 
+struct MixFontsOptions {
+    var replaceLatin: Bool = true
+    var replaceDigits: Bool = true
+    var replacePunct: Bool = true
+    var replaceFullwidth: Bool = false
+    var scalePct: Double = 100
+    var yOffset: Int = 0
+}
+
+struct MixFontsResult {
+    let data: Data
+    let isTTC: Bool
+    let subfontCount: Int
+    let replacedCount: Int
+    let elapsed: Double
+}
+
+struct FontNameMetadata {
+    var isTTC: Bool = false
+    var subfontCount: Int = 1
+    var family: String = ""
+    var subfamily: String = "Regular"
+    var fullName: String = ""
+    var psName: String = ""
+    var version: String = "Version 1.000"
+    var copyright: String = ""
+}
+
+struct RenameFontResult {
+    let data: Data
+    let isTTC: Bool
+    let subfontCount: Int
+    let family: String
+    let fullName: String
+    let elapsed: Double
+}
+
+struct MissingCharItem: Identifiable, Hashable {
+    let id = UUID()
+    let char: String
+    let codeHex: String
+}
+
+struct MissingCharsResult {
+    let totalUnique: Int
+    let presentCount: Int
+    let missingCount: Int
+    let coveragePct: Double
+    let missingChars: [MissingCharItem]
+}
+
 enum EngineError: LocalizedError {
     case engineNotLoaded
     case jsFailure(String)
@@ -357,12 +408,12 @@ final class JSEngineBridge {
         }
     }
 
-    func scaleFont(data: Data, factor: Double, extraSpacing: Int) async throws -> ScaleResult {
+    func scaleFont(data: Data, factor: Double, extraSpacing: Int, weightDelta: Double = 0, yOffset: Int = 0) async throws -> ScaleResult {
         try await runAsync {
             let t0 = CFAbsoluteTimeGetCurrent()
             let (ctx, eng) = try self.ensureEngine()
             let ab = try self.makeArrayBuffer(from: data, in: ctx)
-            let res = try self.invoke("scaleFont", args: [ab, factor, extraSpacing], in: ctx, engine: eng)
+            let res = try self.invoke("scaleFont", args: [ab, factor, extraSpacing, weightDelta, yOffset], in: ctx, engine: eng)
             let outData = try self.extractData(from: res.forProperty("bytes"), in: ctx)
             return ScaleResult(
                 data: outData,
@@ -544,6 +595,103 @@ final class JSEngineBridge {
                 sha256: sha256,
                 meta: meta,
                 subReports: reports
+            )
+        }
+    }
+
+    func mixFonts(mainData: Data, auxData: Data, options: MixFontsOptions) async throws -> MixFontsResult {
+        try await runAsync {
+            let t0 = CFAbsoluteTimeGetCurrent()
+            let (ctx, eng) = try self.ensureEngine()
+            let mainAB = try self.makeArrayBuffer(from: mainData, in: ctx)
+            let auxAB = try self.makeArrayBuffer(from: auxData, in: ctx)
+            let jsOpts: [String: Any] = [
+                "replaceLatin": options.replaceLatin,
+                "replaceDigits": options.replaceDigits,
+                "replacePunct": options.replacePunct,
+                "replaceFullwidth": options.replaceFullwidth,
+                "scalePct": options.scalePct,
+                "yOffset": options.yOffset
+            ]
+            let res = try self.invoke("mixFonts", args: [mainAB, auxAB, jsOpts], in: ctx, engine: eng)
+            let outData = try self.extractData(from: res.forProperty("bytes"), in: ctx)
+            return MixFontsResult(
+                data: outData,
+                isTTC: res.forProperty("isTTC")?.toBool() ?? false,
+                subfontCount: Int(res.forProperty("subfontCount")?.toInt32() ?? 1),
+                replacedCount: Int(res.forProperty("replacedCount")?.toInt32() ?? 0),
+                elapsed: CFAbsoluteTimeGetCurrent() - t0
+            )
+        }
+    }
+
+    func getFontNames(data: Data) async throws -> FontNameMetadata {
+        try await runAsync {
+            let (ctx, eng) = try self.ensureEngine()
+            let ab = try self.makeArrayBuffer(from: data, in: ctx)
+            let res = try self.invoke("getFontNames", args: [ab], in: ctx, engine: eng)
+            return FontNameMetadata(
+                isTTC: res.forProperty("isTTC")?.toBool() ?? false,
+                subfontCount: Int(res.forProperty("subfontCount")?.toInt32() ?? 1),
+                family: res.forProperty("family")?.toString() ?? "",
+                subfamily: res.forProperty("subfamily")?.toString() ?? "Regular",
+                fullName: res.forProperty("fullName")?.toString() ?? "",
+                psName: res.forProperty("psName")?.toString() ?? "",
+                version: res.forProperty("version")?.toString() ?? "Version 1.000",
+                copyright: res.forProperty("copyright")?.toString() ?? ""
+            )
+        }
+    }
+
+    func editFontMetadata(data: Data, meta: FontNameMetadata) async throws -> RenameFontResult {
+        try await runAsync {
+            let t0 = CFAbsoluteTimeGetCurrent()
+            let (ctx, eng) = try self.ensureEngine()
+            let ab = try self.makeArrayBuffer(from: data, in: ctx)
+            let jsMeta: [String: Any] = [
+                "family": meta.family,
+                "subfamily": meta.subfamily,
+                "fullName": meta.fullName,
+                "psName": meta.psName,
+                "version": meta.version,
+                "copyright": meta.copyright
+            ]
+            let res = try self.invoke("editFontMetadata", args: [ab, jsMeta], in: ctx, engine: eng)
+            let outData = try self.extractData(from: res.forProperty("bytes"), in: ctx)
+            return RenameFontResult(
+                data: outData,
+                isTTC: res.forProperty("isTTC")?.toBool() ?? false,
+                subfontCount: Int(res.forProperty("subfontCount")?.toInt32() ?? 1),
+                family: res.forProperty("family")?.toString() ?? meta.family,
+                fullName: res.forProperty("fullName")?.toString() ?? meta.fullName,
+                elapsed: CFAbsoluteTimeGetCurrent() - t0
+            )
+        }
+    }
+
+    func checkMissingChars(data: Data, text: String) async throws -> MissingCharsResult {
+        try await runAsync {
+            let (ctx, eng) = try self.ensureEngine()
+            let ab = try self.makeArrayBuffer(from: data, in: ctx)
+            let res = try self.invoke("checkMissingChars", args: [ab, text], in: ctx, engine: eng)
+            var missing: [MissingCharItem] = []
+            if let arr = res.forProperty("missingChars") {
+                let len = Int(arr.forProperty("length")?.toInt32() ?? 0)
+                for i in 0..<len {
+                    if let item = arr.atIndex(i) {
+                        missing.append(MissingCharItem(
+                            char: item.forProperty("char")?.toString() ?? "?",
+                            codeHex: item.forProperty("codeHex")?.toString() ?? ""
+                        ))
+                    }
+                }
+            }
+            return MissingCharsResult(
+                totalUnique: Int(res.forProperty("totalUnique")?.toInt32() ?? 0),
+                presentCount: Int(res.forProperty("presentCount")?.toInt32() ?? 0),
+                missingCount: Int(res.forProperty("missingCount")?.toInt32() ?? 0),
+                coveragePct: res.forProperty("coveragePct")?.toDouble() ?? 100.0,
+                missingChars: missing
             )
         }
     }

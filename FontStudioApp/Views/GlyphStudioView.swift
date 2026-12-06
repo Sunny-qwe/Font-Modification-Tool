@@ -131,6 +131,11 @@ struct GlyphStudioView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+        .onChange(of: store.routedSequence) { _ in
+            if let routed = store.routedFile, routed.tab == 3 {
+                loadFont(routed.file)
+            }
+        }
     }
 
     // MARK: - Subpanels

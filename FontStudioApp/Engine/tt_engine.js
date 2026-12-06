@@ -739,6 +739,7 @@ var TrueTypeEngine = (function () {
         const targetGids = options.targetGids || null;
         const sizeFactor = options.sizeFactor !== undefined ? options.sizeFactor : 1.0;
         const weightDelta = options.weightDelta || 0;
+        const yOffset = options.yOffset || 0;
         const customOverrideMap = options.customOverrideMap || null; // Map<gid, { bytes, xMin, yMin, xMax, yMax }>
 
         const glyphChunks = new Array(numGlyphs);
@@ -817,9 +818,19 @@ var TrueTypeEngine = (function () {
                         newYs[i] = Math.round(decoded.ys[i] * sizeFactor);
                     }
                 }
+                if (yOffset !== 0) {
+                    for (let i = 0; i < newYs.length; i++) newYs[i] += yOffset;
+                }
                 res = encodeSimpleGlyph(decoded.endPts, decoded.onCurve, newXs, newYs);
             } else if (numContours < 0) {
                 res = scaleCompositeGlyph(glyfTbl.bytes, gStart, gEnd, sizeFactor);
+                if (yOffset !== 0 && res.bytes.byteLength >= 10) {
+                    res.yMin = Math.max(-32768, Math.min(32767, res.yMin + yOffset));
+                    res.yMax = Math.max(-32768, Math.min(32767, res.yMax + yOffset));
+                    const cv = new DataView(res.bytes.buffer);
+                    cv.setInt16(4, res.yMin, false);
+                    cv.setInt16(8, res.yMax, false);
+                }
             } else {
                 glyphChunks[gid] = null;
                 continue;
@@ -919,7 +930,9 @@ var TrueTypeEngine = (function () {
             const newNumHMetrics = needExpand ? numGlyphs : oldNumHMetrics;
             const newHmtxBytes = new Uint8Array(newNumHMetrics * 4 + (numGlyphs - newNumHMetrics) * 2);
             const newHmtx = new DataView(newHmtxBytes.buffer);
-            const boldAwInc = (targetGids !== null && weightDelta > 0) ? Math.round(weightDelta * 1.5) : 0;
+            const boldAwInc = weightDelta > 0
+                ? Math.round(weightDelta * (targetGids !== null ? 1.5 : 1.2))
+                : 0;
 
             let maxAw = 0, minLsb = 32767, awSum = 0, awCount = 0;
 
@@ -1212,7 +1225,7 @@ var TrueTypeEngine = (function () {
     // ------------------------------------------------------------------------
     // Public API 1: Whole-Font True Physical Scaling
     // ------------------------------------------------------------------------
-    function scaleFont(arrayBuffer, factor, extraSpacing = 0) {
+    function scaleFont(arrayBuffer, factor, extraSpacing = 0, weightDelta = 0, yOffset = 0) {
         const container = parseFontContainer(arrayBuffer);
         const glyfCache = new Map();
         const rebuiltSubfonts = [];
@@ -1224,12 +1237,12 @@ var TrueTypeEngine = (function () {
             const cacheKey = `${sf.tables["glyf"].offset}_${sf.tables["loca"].offset}`;
             let glyfRes = glyfCache.get(cacheKey);
             if (!glyfRes) {
-                glyfRes = rebuildGlyfAndLoca(sf, { targetGids: null, sizeFactor: factor, weightDelta: 0 });
+                glyfRes = rebuildGlyfAndLoca(sf, { targetGids: null, sizeFactor: factor, weightDelta, yOffset });
                 glyfCache.set(cacheKey, glyfRes);
             }
             if (!firstStats) firstStats = glyfRes;
             rebuiltSubfonts.push(updateMetricsAndGlobals(sf, glyfRes, {
-                targetGids: null, sizeFactor: factor, extraSpacing, weightDelta: 0, clearGlobalHinting: true
+                targetGids: null, sizeFactor: factor, extraSpacing, weightDelta, clearGlobalHinting: true
             }));
         }
 
@@ -1788,6 +1801,314 @@ var TrueTypeEngine = (function () {
         return extractSubfontTTF(arrayBuffer, 0).bytes;
     }
 
+    // ------------------------------------------------------------------------
+    // Public API 10: Mix / Fuse Auxiliary Font (Latin/Digits/Punct) into Main Font
+    // ------------------------------------------------------------------------
+    function mixFonts(mainBuffer, auxBuffer, options = {}) {
+        const replaceLatin = options.replaceLatin !== false;
+        const replaceDigits = options.replaceDigits !== false;
+        const replacePunct = options.replacePunct !== false;
+        const replaceFullwidth = !!options.replaceFullwidth;
+        const scalePct = options.scalePct !== undefined ? options.scalePct : 100;
+        const yOffset = options.yOffset || 0;
+
+        const targetCodes = [];
+        if (replaceDigits) {
+            for (let c = 0x30; c <= 0x39; c++) targetCodes.push(c);
+        }
+        if (replaceLatin) {
+            for (let c = 0x41; c <= 0x5A; c++) targetCodes.push(c);
+            for (let c = 0x61; c <= 0x7A; c++) targetCodes.push(c);
+        }
+        if (replacePunct) {
+            for (let c = 0x21; c <= 0x2F; c++) targetCodes.push(c);
+            for (let c = 0x3A; c <= 0x40; c++) targetCodes.push(c);
+            for (let c = 0x5B; c <= 0x60; c++) targetCodes.push(c);
+            for (let c = 0x7B; c <= 0x7E; c++) targetCodes.push(c);
+        }
+        if (replaceFullwidth) {
+            for (let c = 0xFF01; c <= 0xFF5E; c++) targetCodes.push(c);
+        }
+        if (targetCodes.length === 0) throw new Error("请至少勾选一项要移植的字符范围（字母/数字/标点）！");
+
+        const mainContainer = parseFontContainer(mainBuffer);
+        const auxContainer = parseFontContainer(auxBuffer);
+        const auxSf = auxContainer.subfonts[0];
+        if (!auxSf.tables["glyf"] || !auxSf.tables["loca"]) {
+            throw new Error("辅助字体不包含 TrueType glyf 轮廓表，无法移植！");
+        }
+
+        const auxHeadView = new DataView(auxSf.tables["head"].bytes.buffer, auxSf.tables["head"].bytes.byteOffset, auxSf.tables["head"].bytes.byteLength);
+        const auxUpm = auxHeadView.getUint16(18, false) || 1000;
+        const auxIsLong = auxHeadView.getInt16(50, false) === 1;
+        const auxLocaView = new DataView(auxSf.tables["loca"].bytes.buffer, auxSf.tables["loca"].bytes.byteOffset, auxSf.tables["loca"].bytes.byteLength);
+
+        // Pre-decode all requested aux glyphs once
+        const auxGlyphCache = new Map();
+        for (const cp of targetCodes) {
+            const auxGid = findGidForCode(auxSf, cp);
+            if (auxGid === 0) continue;
+            const flat = decodeOrDecomposeGlyph(auxSf.tables["glyf"].bytes, auxLocaView, auxIsLong, auxGid);
+            if (flat.xs.length === 0) continue;
+            const [aw, lsb] = readHmtxForGid(auxSf, auxGid);
+            auxGlyphCache.set(cp, { flat, aw, lsb });
+        }
+        if (auxGlyphCache.size === 0) {
+            throw new Error("辅助字体中未找到所选范围的有效字形！");
+        }
+
+        const glyfCache = new Map();
+        const rebuiltSubfonts = [];
+        let firstReplacedCount = 0;
+
+        for (let i = 0; i < mainContainer.subfonts.length; i++) {
+            const sf = mainContainer.subfonts[i];
+            if (!sf.tables["glyf"] || !sf.tables["loca"]) {
+                throw new Error("主字体不包含 TrueType glyf 轮廓表，无法执行混搭融合！");
+            }
+            const mainHeadView = new DataView(sf.tables["head"].bytes.buffer, sf.tables["head"].bytes.byteOffset, sf.tables["head"].bytes.byteLength);
+            const mainUpm = mainHeadView.getUint16(18, false) || 1000;
+            const totalScale = (mainUpm / auxUpm) * (scalePct / 100.0);
+
+            const hmtxMap = new Map();
+            const cacheKey = `${sf.tables["glyf"].offset}_${sf.tables["loca"].offset}_${mainUpm}`;
+            let cached = glyfCache.get(cacheKey);
+
+            if (!cached) {
+                const overrideMap = new Map();
+                for (const [cp, auxObj] of auxGlyphCache.entries()) {
+                    const mainGid = findGidForCode(sf, cp);
+                    if (mainGid === 0) continue;
+                    const n = auxObj.flat.xs.length;
+                    const newXs = new Int32Array(n);
+                    const newYs = new Int32Array(n);
+                    for (let k = 0; k < n; k++) {
+                        newXs[k] = Math.round(auxObj.flat.xs[k] * totalScale);
+                        newYs[k] = Math.round(auxObj.flat.ys[k] * totalScale) + yOffset;
+                    }
+                    const encoded = encodeSimpleGlyph(auxObj.flat.endPts, auxObj.flat.onCurve, newXs, newYs);
+                    overrideMap.set(mainGid, encoded);
+                    hmtxMap.set(mainGid, [Math.round(auxObj.aw * totalScale), Math.round(auxObj.lsb * totalScale)]);
+                }
+                const glyfRes = rebuildGlyfAndLoca(sf, { customOverrideMap: overrideMap });
+                cached = { glyfRes, hmtxMap, count: overrideMap.size };
+                glyfCache.set(cacheKey, cached);
+            }
+            if (i === 0) firstReplacedCount = cached.count;
+
+            rebuiltSubfonts.push(updateMetricsAndGlobals(sf, cached.glyfRes, {
+                customHmtxMap: cached.hmtxMap,
+                clearGlobalHinting: false
+            }));
+        }
+
+        if (firstReplacedCount === 0) {
+            throw new Error("主字体与辅助字体在所选字符范围内没有共同字符！");
+        }
+
+        const outBytes = mainContainer.isTTC ? assembleTTC(rebuiltSubfonts, true) : assembleSingleTTF(rebuiltSubfonts[0]);
+        return {
+            bytes: outBytes,
+            isTTC: mainContainer.isTTC,
+            subfontCount: rebuiltSubfonts.length,
+            replacedCount: firstReplacedCount
+        };
+    }
+
+    // ------------------------------------------------------------------------
+    // Public API 11: Read & Edit OpenType `name` Table (Family / Version / Copyright)
+    // ------------------------------------------------------------------------
+    function getFontNames(arrayBuffer) {
+        const container = parseFontContainer(arrayBuffer);
+        const sf = container.subfonts[0];
+        const meta = parseSubfontMeta(sf, 0, "Font");
+        let version = "Version 1.000", copyright = "";
+        if (sf.tables["name"] && sf.tables["name"].bytes.byteLength >= 6) {
+            const nb = sf.tables["name"].bytes;
+            const nv = new DataView(nb.buffer, nb.byteOffset, nb.byteLength);
+            const count = nv.getUint16(2, false);
+            const strOff = nv.getUint16(4, false);
+            for (let i = 0; i < count; i++) {
+                const rec = 6 + i * 12;
+                if (rec + 12 > nb.byteLength) break;
+                const pid = nv.getUint16(rec, false);
+                const nid = nv.getUint16(rec + 6, false);
+                const len = nv.getUint16(rec + 8, false);
+                const off = nv.getUint16(rec + 10, false);
+                if (nid === 5 && !version.startsWith("Version ")) {
+                    const v = decodeNameRecord(nb, strOff + off, len, pid);
+                    if (v) version = v;
+                } else if (nid === 5) {
+                    const v = decodeNameRecord(nb, strOff + off, len, pid);
+                    if (v) version = v;
+                } else if (nid === 0) {
+                    const c = decodeNameRecord(nb, strOff + off, len, pid);
+                    if (c && (!copyright || pid === 3)) copyright = c;
+                }
+            }
+        }
+        return {
+            isTTC: container.isTTC,
+            subfontCount: container.subfonts.length,
+            family: meta.family,
+            subfamily: meta.subfamily,
+            fullName: meta.fullName,
+            psName: meta.psName || meta.family.replace(/[^A-Za-z0-9_-]+/g, ""),
+            version,
+            copyright
+        };
+    }
+
+    function encodeUTF16BE(str) {
+        const out = new Uint8Array(str.length * 2);
+        const dv = new DataView(out.buffer);
+        for (let i = 0; i < str.length; i++) {
+            dv.setUint16(i * 2, str.charCodeAt(i), false);
+        }
+        return out;
+    }
+
+    function encodeMacASCII(str) {
+        const bytes = [];
+        for (let i = 0; i < str.length; i++) {
+            const c = str.charCodeAt(i);
+            bytes.push(c < 128 ? c : 0x3F);
+        }
+        return new Uint8Array(bytes);
+    }
+
+    function buildNameTable(nameMap) {
+        // nameMap: { 0: copyright, 1: family, 2: subfamily, 3: uniqueId, 4: fullName, 5: version, 6: psName, 16: typoFamily, 17: typoSub }
+        const records = [];
+        const addRec = (pid, eid, lid, nid, bytes) => {
+            if (!bytes || bytes.byteLength === 0) return;
+            records.push({ pid, eid, lid, nid, bytes });
+        };
+
+        const ids = Object.keys(nameMap).map(Number).sort((a, b) => a - b);
+        for (const nid of ids) {
+            const val = String(nameMap[nid] || "").trim();
+            if (!val) continue;
+            const utf16 = encodeUTF16BE(val);
+            // Windows English (0x0409) & Simplified Chinese (0x0804)
+            addRec(3, 1, 0x0409, nid, utf16);
+            addRec(3, 1, 0x0804, nid, utf16);
+            // Mac Roman ASCII fallback (only if printable ASCII exists)
+            const asciiStr = val.replace(/[^\x20-\x7E]/g, "").trim();
+            if (asciiStr.length > 0) {
+                addRec(1, 0, 0, nid, encodeMacASCII(asciiStr));
+            }
+        }
+
+        // OpenType spec strictly requires sorting by (pid, eid, lid, nid)
+        records.sort((a, b) => (a.pid - b.pid) || (a.eid - b.eid) || (a.lid - b.lid) || (a.nid - b.nid));
+
+        const headerSize = 6 + records.length * 12;
+        let strLen = 0;
+        for (const r of records) strLen += r.bytes.byteLength;
+
+        const out = new Uint8Array(headerSize + strLen);
+        const dv = new DataView(out.buffer);
+        dv.setUint16(0, 0, false); // format 0
+        dv.setUint16(2, records.length, false);
+        dv.setUint16(4, headerSize, false);
+
+        let strOff = 0;
+        for (let i = 0; i < records.length; i++) {
+            const r = records[i];
+            const pos = 6 + i * 12;
+            dv.setUint16(pos, r.pid, false);
+            dv.setUint16(pos + 2, r.eid, false);
+            dv.setUint16(pos + 4, r.lid, false);
+            dv.setUint16(pos + 6, r.nid, false);
+            dv.setUint16(pos + 8, r.bytes.byteLength, false);
+            dv.setUint16(pos + 10, strOff, false);
+            out.set(r.bytes, headerSize + strOff);
+            strOff += r.bytes.byteLength;
+        }
+        return out;
+    }
+
+    function editFontMetadata(arrayBuffer, newMeta) {
+        const container = parseFontContainer(arrayBuffer);
+        const family = String(newMeta.family || "").trim();
+        if (!family) throw new Error("字体家族名称不能为空！");
+        const subfamilyInput = String(newMeta.subfamily || "Regular").trim() || "Regular";
+        const fullNameInput = String(newMeta.fullName || "").trim();
+        const psNameInput = String(newMeta.psName || "").replace(/[^A-Za-z0-9_-]+/g, "");
+        const version = String(newMeta.version || "Version 1.000").trim();
+        const copyright = String(newMeta.copyright || "").trim();
+
+        const rebuiltSubfonts = [];
+        for (let i = 0; i < container.subfonts.length; i++) {
+            const sf = container.subfonts[i];
+            const origMeta = parseSubfontMeta(sf, i, family);
+            const sub = container.isTTC ? (origMeta.subfamily || subfamilyInput) : subfamilyInput;
+            const full = (!container.isTTC && fullNameInput) ? fullNameInput : `${family} ${sub}`;
+            const rawPs = (!container.isTTC && psNameInput)
+                ? psNameInput
+                : `${(psNameInput || family).replace(/[^A-Za-z0-9_-]+/g, "") || "CustomFont"}-${sub.replace(/[^A-Za-z0-9_-]+/g, "") || "Regular"}${container.isTTC ? "_" + (i + 1) : ""}`;
+            const psSafe = rawPs.slice(0, 63);
+            const uniqueId = `${version};FontStudio;${psSafe}`;
+
+            const nameBytes = buildNameTable({
+                0: copyright,
+                1: family,
+                2: sub,
+                3: uniqueId,
+                4: full,
+                5: version,
+                6: psSafe,
+                16: family,
+                17: sub
+            });
+
+            const tbls = {};
+            for (const tag of Object.keys(sf.tables)) tbls[tag] = sf.tables[tag].bytes;
+            tbls["name"] = nameBytes;
+            rebuiltSubfonts.push({ sfntVersion: sf.sfntVersion, tables: tbls });
+        }
+
+        const outBytes = container.isTTC ? assembleTTC(rebuiltSubfonts, true) : assembleSingleTTF(rebuiltSubfonts[0]);
+        return {
+            bytes: outBytes,
+            isTTC: container.isTTC,
+            subfontCount: rebuiltSubfonts.length,
+            family,
+            fullName: fullNameInput || `${family} ${subfamilyInput}`
+        };
+    }
+
+    // ------------------------------------------------------------------------
+    // Public API 12: Missing Glyph Coverage Checker (Avoid □□□ tofu blocks)
+    // ------------------------------------------------------------------------
+    function checkMissingChars(arrayBuffer, textToCheck) {
+        const container = parseFontContainer(arrayBuffer);
+        const sf = container.subfonts[0];
+        const seen = new Set();
+        const missingChars = [];
+        let presentCount = 0;
+
+        for (const ch of String(textToCheck || "")) {
+            const cp = ch.codePointAt(0);
+            if (cp === undefined || cp <= 0x20 || seen.has(cp)) continue;
+            seen.add(cp);
+            const gid = findGidForCode(sf, cp);
+            if (gid > 0) {
+                presentCount++;
+            } else {
+                missingChars.push({
+                    char: ch,
+                    codeHex: "U+" + cp.toString(16).toUpperCase().padStart(4, "0")
+                });
+            }
+        }
+        const totalUnique = seen.size;
+        const missingCount = missingChars.length;
+        const coveragePct = totalUnique > 0 ? (presentCount / totalUnique) * 100.0 : 100.0;
+        return { totalUnique, presentCount, missingCount, coveragePct, missingChars };
+    }
+
     return {
         parseMetadata,
         extractSubfontTTF,
@@ -1802,6 +2123,10 @@ var TrueTypeEngine = (function () {
         mergeTTFBuffersToTTC,
         buildStoreZip,
         deepInspect,
+        mixFonts,
+        getFontNames,
+        editFontMetadata,
+        checkMissingChars,
         resolveCharToCode,
         sha256Hex,
         calcChecksum

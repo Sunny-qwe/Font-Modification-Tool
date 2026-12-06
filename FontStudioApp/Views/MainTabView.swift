@@ -78,6 +78,30 @@ struct MainTabView: View {
             SettingsSheetView()
                 .environmentObject(store)
         }
+        .confirmationDialog(
+            "已接收外部字体「\(store.incomingExternalFile?.name ?? "")」",
+            isPresented: Binding(
+                get: { store.incomingExternalFile != nil },
+                set: { if !$0 { store.incomingExternalFile = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("🔤 轮廓物理缩放 / 加粗 / 基线") { store.routeIncomingFile(toTab: 1) }
+            Button("🔢 数字深度微调 (锁屏时钟)") { store.routeIncomingFile(toTab: 2) }
+            Button("✏️ 单字深度修符 / 图片转字形") { store.routeIncomingFile(toTab: 3) }
+            Button("🔍 深度体检 / 实景预览 / 缺字检测") { store.routeIncomingFile(toTab: 4) }
+            Button("🔄 容器合并 / 拆分 / 混搭 / 改名") { store.routeIncomingFile(toTab: 0) }
+            Button("取消", role: .cancel) { store.incomingExternalFile = nil }
+        } message: {
+            Text("请选择要将该字体直接载入的功能模块")
+        }
+        .onChange(of: store.routedSequence) { _ in
+            if let routed = store.routedFile {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.66)) {
+                    selectedTab = routed.tab
+                }
+            }
+        }
     }
 
     private func triggerTabBounce(for id: Int) {

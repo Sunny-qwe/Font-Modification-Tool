@@ -37,6 +37,9 @@ final class FontStudioStore: ObservableObject {
     @Published var activeShareItem: ShareableURL? = nil
     @Published var showReportsSheet: Bool = false
     @Published var showSettingsSheet: Bool = false
+    @Published var incomingExternalFile: PickedFile? = nil
+    @Published var routedFile: (tab: Int, file: PickedFile)? = nil
+    @Published var routedSequence: Int = 0
 
     private let historyKey = "fontstudio_native_history_v3"
 
@@ -65,6 +68,21 @@ final class FontStudioStore: ObservableObject {
     }
 
     @discardableResult
+    func handleIncomingURL(_ url: URL) {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return }
+        Haptics.success()
+        incomingExternalFile = PickedFile(name: url.lastPathComponent, data: data)
+    }
+
+    func routeIncomingFile(toTab tab: Int) {
+        guard let file = incomingExternalFile else { return }
+        incomingExternalFile = nil
+        routedFile = (tab: tab, file: file)
+        routedSequence += 1
+    }
+
     func saveAndShare(data: Data, filename: String) throws -> URL {
         let safe = sanitizeFilename(filename)
         let targetURL = exportsDirectoryURL.appendingPathComponent(safe)
@@ -177,7 +195,7 @@ final class FontStudioStore: ObservableObject {
         let iso = ISO8601DateFormatter().string(from: Date())
         let payload = ReportWrapper(
             software: "Font Studio Native iOS",
-            version: "3.1.0",
+            version: "3.2.0",
             exported_at: iso,
             total_tasks: history.count,
             tasks: history
@@ -192,7 +210,7 @@ final class FontStudioStore: ObservableObject {
     func exportReportTXT() {
         var lines: [String] = []
         lines.append(String(repeating: "=", count: 72))
-        lines.append("          FONT STUDIO v3.1.0 NATIVE iOS 字体处理技术报告")
+        lines.append("          FONT STUDIO v3.2.0 NATIVE iOS 字体处理技术报告")
         lines.append(String(repeating: "=", count: 72))
         lines.append("生成时间: \(DateFormatter.localizedString(from: Date(), dateStyle: .medium, timeStyle: .medium))")
         lines.append("任务总数: \(history.count)")
