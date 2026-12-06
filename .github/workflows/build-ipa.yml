@@ -9,7 +9,7 @@ on:
 
 jobs:
   build-ipa:
-    name: Compile iOS IPA (Xcode macOS)
+    name: Compile Native SwiftUI iOS IPA (Xcode macOS)
     runs-on: macos-latest
 
     steps:
@@ -40,24 +40,24 @@ jobs:
             BUILD_DIR="$PWD/build" \
             build
 
-      - name: Verify bundled WebResources & Ad-hoc sign
+      - name: Verify bundled Engine & Ad-hoc sign
         run: |
           APP_PATH="$PWD/build/Release-iphoneos/FontStudio.app"
           test -d "$APP_PATH"
-          test -f "$APP_PATH/WebResources/index.html"
+          test -f "$APP_PATH/Engine/tt_engine.js"
           codesign --force --deep --sign - --timestamp=none "$APP_PATH"
 
       - name: Package .ipa
         run: |
-          rm -rf Payload FontStudio-v2.5.0-iOS.ipa
+          rm -rf Payload FontStudio-v3.0.0-iOS.ipa
           mkdir -p Payload
           cp -R "$PWD/build/Release-iphoneos/FontStudio.app" Payload/
-          zip -r -9 FontStudio-v2.5.0-iOS.ipa Payload
-          ls -lh FontStudio-v2.5.0-iOS.ipa
+          zip -r -9 FontStudio-v3.0.0-iOS.ipa Payload
+          ls -lh FontStudio-v3.0.0-iOS.ipa
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FontStudio-v2.5.0-iOS-IPA
-          path: FontStudio-v2.5.0-iOS.ipa
+          name: FontStudio-v3.0.0-iOS-IPA
+          path: FontStudio-v3.0.0-iOS.ipa
           retention-days: 90

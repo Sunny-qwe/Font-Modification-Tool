@@ -7,7 +7,8 @@
 **专为 iOS 15 ~ iOS 26 打造的纯本地离线 TrueType / OpenType（TTF & TTC）物理几何微调与容器转换 App**
 
 [![Build iOS IPA](https://github.com/Sunny-qwe/Font-Modification-Tool/actions/workflows/build-ipa.yml/badge.svg)](https://github.com/Sunny-qwe/Font-Modification-Tool/actions/workflows/build-ipa.yml)
-![Version](https://img.shields.io/badge/Version-v2.5.0-007AFF?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v3.0.0-007AFF?style=flat-square)
+![UI](https://img.shields.io/badge/UI-100%25%20原生%20SwiftUI%20%2B%20CoreText-007AFF?style=flat-square&logo=swift&logoColor=white)
 ![Platform](https://img.shields.io/badge/iOS-15.0%2B%20%7C%20arm64-1C1C1E?style=flat-square&logo=apple&logoColor=white)
 ![Offline](https://img.shields.io/badge/Engine-100%25%20本地离线-34C759?style=flat-square)
 ![Sideload](https://img.shields.io/badge/Install-TrollStore%20%7C%20AltStore%20%7C%20自签-AF52DE?style=flat-square)
@@ -50,7 +51,7 @@
 
 ## 🔬 实测定量精度（与桌面 Python `fontTools` 引擎对齐）
 
-v2.5.0 内置纯 JS `TrueTypeEngine` 已在真实苹果系统字体上与桌面 Python `fontTools` 逐字形回归验证：
+v3.0.0 内置纯 JS `TrueTypeEngine` 已在真实苹果系统字体上与桌面 Python `fontTools` 逐字形回归验证：
 
 | 测试用例 | 字形规模 | 最大坐标偏差 | 输出体积 | 耗时 |
 | :--- | :---: | :---: | :---: | :---: |
@@ -69,11 +70,11 @@ v2.5.0 内置纯 JS `TrueTypeEngine` 已在真实苹果系统字体上与桌面 
 
 | 全字号全景排版对比（70% ~ 100%） | iOS 锁屏大时钟渲染对比 |
 | :---: | :---: |
-| <img src="FontStudioApp/WebResources/01_全字号全景排版对比总览图.png" width="420" alt="全字号全景排版对比总览图" /> | <img src="FontStudioApp/WebResources/02_iOS锁屏大时钟各字号真实渲染效果图.png" width="420" alt="iOS锁屏大时钟各字号真实渲染效果图" /> |
+| <img src="FontStudioApp/PreviewImages/01_全字号全景排版对比总览图.png" width="420" alt="全字号全景排版对比总览图" /> | <img src="FontStudioApp/PreviewImages/02_iOS锁屏大时钟各字号真实渲染效果图.png" width="420" alt="iOS锁屏大时钟各字号真实渲染效果图" /> |
 
 <p align="center">
   <b>系统菜单与微信聊天排版实景效果</b><br><br>
-  <img src="FontStudioApp/WebResources/03_系统菜单与微信聊天排版实景效果图.png" width="680" alt="系统菜单与微信聊天排版实景效果图" />
+  <img src="FontStudioApp/PreviewImages/03_系统菜单与微信聊天排版实景效果图.png" width="680" alt="系统菜单与微信聊天排版实景效果图" />
 </p>
 
 </details>
@@ -85,7 +86,7 @@ v2.5.0 内置纯 JS `TrueTypeEngine` 已在真实苹果系统字体上与桌面 
 ### 第一步：下载编译好的 `.ipa`
 1. 打开本仓库顶部的 **[Actions](https://github.com/Sunny-qwe/Font-Modification-Tool/actions)** 页面；
 2. 点击最新一次状态为绿色的 **Build FontStudio iOS IPA** 构建记录；
-3. 滑动到页面底部的 **Artifacts** 区域，点击 **`FontStudio-v2.5.0-iOS-IPA`** 下载并解压，即可获得 **`FontStudio-v2.5.0-iOS.ipa`**（仅约 3.6 MB）。
+3. 滑动到页面底部的 **Artifacts** 区域，点击 **`FontStudio-v3.0.0-iOS-IPA`** 下载并解压，即可获得 **`FontStudio-v3.0.0-iOS.ipa`**（仅约 3.6 MB）。
 
 ### 第二步：安装到 iPhone（任选一种）
 - **巨魔商店（TrollStore · 强烈推荐）**：将 `.ipa` 直接分享到 TrollStore 安装，永久有效不掉签。
@@ -105,13 +106,24 @@ FontStudio_iOS_IPA/
 ├── .github/workflows/
 │   └── build-ipa.yml                  # GitHub Actions macOS 自动编译并打包 IPA
 ├── FontStudioApp/
-│   ├── FontStudioApp.swift            # SwiftUI App 入口
-│   ├── WebViewContainer.swift         # WKWebView + 1.5MB 分片流式保存 & 分享桥接
-│   ├── Info.plist                     # 文件共享、文档打开与权限配置
+│   ├── FontStudioApp.swift            # 100% 原生 SwiftUI App 入口
+│   ├── Core/
+│   │   ├── JSEngineBridge.swift       # JavaScriptCore 零拷贝二进制引擎桥接
+│   │   ├── FontStudioStore.swift      # CoreText 渲染、历史报告与「文件」导出管理
+│   │   └── NativeHelpers.swift        # 原生文件/相册选择器、CoreGraphics 掩码、触感反馈
+│   ├── Views/
+│   │   ├── MainTabView.swift          # 原生 5-Tab 底部导航与全局工具栏
+│   │   ├── ConvertSplitView.swift     # 容器工作台（模式 A/C/E 合并归类 + TTC 拆分）
+│   │   ├── ScaleView.swift            # 轮廓物理缩放 + CoreText 前后渲染对比
+│   │   ├── DigitView.swift            # 锁屏时钟数字法向量膨胀工坊
+│   │   ├── GlyphStudioView.swift      # 单字深度修符 + 图片转字形 + 轮廓克隆
+│   │   ├── InspectPreviewView.swift   # SHA-256 深度体检 + CoreText 实时改色预览
+│   │   └── ReportsAndSettingsViews.swift # 历史报告 TXT/JSON 导出与文件管理
+│   ├── Engine/
+│   │   └── tt_engine.js               # 与 Python fontTools 0 误差对齐的核心引擎
+│   ├── PreviewImages/                 # 3 张高清字号对比参考图
 │   ├── Assets.xcassets/               # 1024×1024 深蓝琉璃贝塞尔 App 图标
-│   └── WebResources/
-│       ├── index.html                 # v2.5.0 纯 JS TrueTypeEngine 离线工作站
-│       └── *.png                      # 3 张高清字号对比参考图
+│   └── Info.plist                     # 文件共享、文档打开与权限配置
 ├── project.yml                        # XcodeGen 工程描述文件（iOS 15.0+）
 └── iOS打包与自签安装指南.md            # 详细云打包与自签教程
 ```
@@ -130,6 +142,6 @@ open FontStudio.xcodeproj
 
 <div align="center">
 
-Made with ❤️ for iOS Typography Enthusiasts · **Font Studio v2.5.0**
+Made with ❤️ for iOS Typography Enthusiasts · **Font Studio v3.0.0**
 
 </div>

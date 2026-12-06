@@ -2,10 +2,12 @@ import SwiftUI
 
 @main
 struct FontStudioApp: App {
+    @StateObject private var store = FontStudioStore()
+
     var body: some Scene {
         WindowGroup {
-            WebViewContainer()
-                .ignoresSafeArea()
+            MainTabView()
+                .environmentObject(store)
         }
     }
 }
