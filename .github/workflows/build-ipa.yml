@@ -1,0 +1,63 @@
+name: Build FontStudio iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build-ipa:
+    name: Compile iOS IPA (Xcode macOS)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build unsigned Release .app (arm64)
+        run: |
+          xcodebuild \
+            -project FontStudio.xcodeproj \
+            -scheme FontStudio \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            BUILD_DIR="$PWD/build" \
+            build
+
+      - name: Verify bundled WebResources & Ad-hoc sign
+        run: |
+          APP_PATH="$PWD/build/Release-iphoneos/FontStudio.app"
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/WebResources/index.html"
+          codesign --force --deep --sign - --timestamp=none "$APP_PATH"
+
+      - name: Package .ipa
+        run: |
+          rm -rf Payload FontStudio-v2.3.0-iOS.ipa
+          mkdir -p Payload
+          cp -R "$PWD/build/Release-iphoneos/FontStudio.app" Payload/
+          zip -r -9 FontStudio-v2.3.0-iOS.ipa Payload
+          ls -lh FontStudio-v2.3.0-iOS.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FontStudio-v2.3.0-iOS-IPA
+          path: FontStudio-v2.3.0-iOS.ipa
+          retention-days: 90

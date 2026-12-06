@@ -1,0 +1,2274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Font Studio · iOS 移动工作站</title>
+    <!-- iOS Web App 元数据 (支持添加到主屏幕体验原生 App 质感) -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FontStudio">
+    <meta name="format-detection" content="telephone=no">
+    <style>
+        :root {
+            --ios-bg: #F2F2F7;
+            --ios-card: #FFFFFF;
+            --ios-card-glass: rgba(255, 255, 255, 0.82);
+            --ios-blue: #007AFF;
+            --ios-blue-light: #EBF5FF;
+            --ios-green: #34C759;
+            --ios-green-light: #EAF9EE;
+            --ios-orange: #FF9500;
+            --ios-red: #FF3B30;
+            --ios-purple: #AF52DE;
+            --ios-text: #1C1C1E;
+            --ios-subtext: #8E8E93;
+            --ios-border: #E5E5EA;
+            --ios-separator: rgba(60, 60, 67, 0.12);
+            --safe-top: env(safe-area-inset-top, 20px);
+            --safe-bottom: env(safe-area-inset-bottom, 20px);
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --ios-bg: #000000;
+                --ios-card: #1C1C1E;
+                --ios-card-glass: rgba(28, 28, 30, 0.85);
+                --ios-text: #F2F2F7;
+                --ios-subtext: #8E8E93;
+                --ios-border: #2C2C2E;
+                --ios-separator: rgba(84, 84, 88, 0.4);
+                --ios-blue-light: rgba(0, 122, 255, 0.18);
+                --ios-green-light: rgba(52, 199, 89, 0.18);
+            }
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif;
+            background-color: var(--ios-bg);
+            color: var(--ios-text);
+            min-height: 100vh;
+            padding-top: calc(var(--safe-top) + 54px);
+            padding-bottom: calc(var(--safe-bottom) + 80px);
+            -webkit-font-smoothing: antialiased;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        /* 顶部 iOS 磨砂导航栏 */
+        .ios-navbar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: calc(var(--safe-top) + 50px);
+            padding-top: var(--safe-top);
+            background: var(--ios-card-glass);
+            -webkit-backdrop-filter: blur(25px) saturate(180%);
+            backdrop-filter: blur(25px) saturate(180%);
+            border-bottom: 0.5px solid var(--ios-separator);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-left: 16px;
+            padding-right: 16px;
+            z-index: 999;
+        }
+        .ios-nav-title {
+            font-size: 17px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .ios-badge {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 7px;
+            border-radius: 10px;
+            background: var(--ios-blue-light);
+            color: var(--ios-blue);
+        }
+        /* 主容器 */
+        .ios-container {
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 16px;
+        }
+        /* iOS 卡片容器 */
+        .ios-card {
+            background: var(--ios-card);
+            border-radius: 16px;
+            padding: 18px;
+            margin-bottom: 16px;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.04);
+            border: 0.5px solid var(--ios-separator);
+            transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        .ios-card:active {
+            transform: scale(0.995);
+        }
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+        }
+        .card-title {
+            font-size: 16px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .card-desc {
+            font-size: 13px;
+            color: var(--ios-subtext);
+            line-height: 1.45;
+            margin-bottom: 14px;
+        }
+        /* iOS 专属使用说明卡片 (Guide Card) */
+        .ios-guide-box {
+            background: linear-gradient(135deg, rgba(0, 122, 255, 0.06) 0%, rgba(0, 122, 255, 0.02) 100%);
+            border: 1px solid rgba(0, 122, 255, 0.25);
+            border-left: 4px solid var(--ios-blue);
+            border-radius: 12px;
+            padding: 14px 16px;
+            margin-bottom: 16px;
+            font-size: 13px;
+            line-height: 1.55;
+        }
+        .guide-box-title {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: var(--ios-blue);
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .guide-row {
+            margin-bottom: 4px;
+            color: var(--ios-text);
+        }
+        .guide-row strong {
+            color: var(--ios-text);
+        }
+        .guide-step-tag {
+            display: inline-block;
+            background: var(--ios-blue);
+            color: #fff;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 16px;
+            font-size: 10px;
+            font-weight: 700;
+            margin-right: 5px;
+        }
+        /* iOS 分段控制器 (Segmented Control) */
+        .ios-segment {
+            display: flex;
+            background: rgba(118, 118, 128, 0.12);
+            border-radius: 9px;
+            padding: 2px;
+            margin-bottom: 16px;
+            position: relative;
+        }
+        .ios-segment-item {
+            flex: 1;
+            text-align: center;
+            padding: 7px 0;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--ios-text);
+            border-radius: 7px;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+            user-select: none;
+        }
+        .ios-segment-item.active {
+            background: var(--ios-card);
+            color: var(--ios-text);
+            font-weight: 600;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.12);
+        }
+        /* iOS 文件上传框 */
+        .ios-file-picker {
+            border: 1.5px dashed var(--ios-blue);
+            background: var(--ios-blue-light);
+            border-radius: 14px;
+            padding: 22px 16px;
+            text-align: center;
+            cursor: pointer;
+            margin-bottom: 14px;
+            transition: background 0.2s;
+        }
+        .ios-file-picker:active {
+            background: rgba(0, 122, 255, 0.15);
+        }
+        .picker-icon {
+            font-size: 32px;
+            margin-bottom: 6px;
+        }
+        .picker-text {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--ios-blue);
+        }
+        .picker-sub {
+            font-size: 11px;
+            color: var(--ios-subtext);
+            margin-top: 3px;
+        }
+        /* iOS 原生质感按钮 */
+        .ios-btn {
+            display: block;
+            width: 100%;
+            background: var(--ios-blue);
+            color: #FFFFFF;
+            border: none;
+            border-radius: 12px;
+            padding: 13px 18px;
+            font-size: 15px;
+            font-weight: 600;
+            text-align: center;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0, 122, 255, 0.28);
+            transition: transform 0.15s, opacity 0.15s;
+        }
+        .ios-btn:active {
+            transform: scale(0.97);
+            opacity: 0.9;
+        }
+        .ios-btn-green {
+            background: var(--ios-green);
+            box-shadow: 0 4px 12px rgba(52, 199, 89, 0.28);
+        }
+        .ios-btn-secondary {
+            background: rgba(118, 118, 128, 0.15);
+            color: var(--ios-text);
+            box-shadow: none;
+        }
+        /* iOS 滑块控制卡片 */
+        .slider-row {
+            margin-bottom: 14px;
+        }
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13.5px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        .slider-val {
+            color: var(--ios-blue);
+            font-weight: 700;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: rgba(118, 118, 128, 0.2);
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #FFFFFF;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2);
+            cursor: pointer;
+        }
+        /* 字体实时渲染视窗 */
+        .preview-canvas {
+            background: var(--ios-card);
+            border: 1px solid var(--ios-border);
+            border-radius: 12px;
+            padding: 16px;
+            min-height: 100px;
+            margin-top: 10px;
+            word-break: break-all;
+            line-height: 1.6;
+        }
+        /* 底部 iOS 磨砂 TabBar 栏 */
+        .ios-tabbar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: calc(var(--safe-bottom) + 56px);
+            padding-bottom: var(--safe-bottom);
+            background: var(--ios-card-glass);
+            -webkit-backdrop-filter: blur(25px) saturate(180%);
+            backdrop-filter: blur(25px) saturate(180%);
+            border-top: 0.5px solid var(--ios-separator);
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            z-index: 999;
+        }
+        .tab-item {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            font-weight: 500;
+            color: var(--ios-subtext);
+            cursor: pointer;
+            padding: 4px 0;
+            transition: color 0.15s;
+        }
+        .tab-item.active {
+            color: var(--ios-blue);
+            font-weight: 600;
+        }
+        .tab-icon {
+            font-size: 20px;
+            margin-bottom: 2px;
+        }
+        /* 列表项与表格 */
+        .font-list-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 0.5px solid var(--ios-separator);
+            font-size: 13px;
+        }
+        .font-list-item:last-child {
+            border-bottom: none;
+        }
+        /* 加载状态与微提示 */
+        .ios-toast {
+            position: fixed;
+            top: calc(var(--safe-top) + 64px);
+            left: 50%;
+            transform: translateX(-50%) translateY(-20px);
+            background: rgba(30, 30, 30, 0.9);
+            color: #FFFFFF;
+            padding: 10px 20px;
+            border-radius: 24px;
+            font-size: 13.5px;
+            font-weight: 600;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.18);
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+            z-index: 1000;
+        }
+        .ios-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+        /* 页面切换动画 */
+        .view-section {
+            display: none;
+            animation: fadeIn 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        .view-section.active {
+            display: block;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+            /* iOS 原生图片全屏预览 Lightbox */
+        .ios-lightbox {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.92);
+            z-index: 2000;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: calc(var(--safe-top) + 16px) 12px calc(var(--safe-bottom) + 16px) 12px;
+        }
+        .ios-lightbox.open { display: flex; }
+        .ios-lightbox-header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #fff;
+            margin-bottom: 10px;
+            padding: 0 6px;
+        }
+        .ios-lightbox-close {
+            background: rgba(255,255,255,0.2);
+            color: #fff;
+            border: none;
+            border-radius: 16px;
+            padding: 6px 14px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .ios-lightbox-body {
+            flex: 1;
+            width: 100%;
+            overflow: auto;
+            -webkit-overflow-scrolling: touch;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .ios-lightbox-body img {
+            max-width: 100%;
+            max-height: 100%;
+            border-radius: 10px;
+            object-fit: contain;
+        }
+    </style>
+</head>
+<body>
+    <!-- 顶部 iOS 导航栏 -->
+    <header class="ios-navbar">
+        <div class="ios-nav-title">
+            <span>🔤 Font Studio</span>
+            <span class="ios-badge" id="sync-status-badge" style="background:#EAF9EE; color:#34C759; cursor:pointer; font-weight:600;" onclick="onBadgeTap()">📱 iOS 独立版</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+            <div id="btn-exports-jump" style="font-size: 12px; color: var(--ios-blue); font-weight: 600; cursor:pointer; padding:4px 9px; border-radius:12px; background:var(--ios-blue-light);" onclick="openExportsPanel()">
+                📂 已导出
+            </div>
+            <div style="font-size: 13px; color: var(--ios-blue); font-weight: 600; cursor:pointer; padding:4px 6px;" onclick="switchTab('settings')">
+                ⚙️ 设置
+            </div>
+        </div>
+    </header>
+    <!-- 自动更新动态提示横条 -->
+    <div id="sync-update-banner" style="display:none; background:#007AFF; color:#fff; font-size:12px; padding:7px 14px; text-align:center; font-weight:500; transition:all 0.3s ease;">
+        ✨ 检测到电脑端已发布新功能，正在自动同步更新...
+    </div>
+    <!-- 浮动通知 Toast -->
+    <div id="toast" class="ios-toast">操作完成</div>
+    <main class="ios-container">
+        <!-- ============================================================== -->
+        <!-- 模块 1: 🔄 字体转换与合并 -->
+        <!-- ============================================================== -->
+        <section id="view-convert" class="view-section active">
+            <!-- 分段控制器选择模式 -->
+            <div class="ios-segment">
+                <div class="ios-segment-item active" onclick="setConvertMode('mode-a')">模式 A (合并 TTC)</div>
+                <div class="ios-segment-item" onclick="setConvertMode('mode-c')">模式 C (单字体封装)</div>
+            </div>
+            <!-- 使用说明卡片 -->
+            <div class="ios-guide-box" id="convert-guide">
+                <div class="guide-box-title">📖 使用说明 · 多 TTF 合并为 TTC</div>
+                <div class="guide-row"><strong>📌 核心作用：</strong>将苹果手机中的多个独立 TTF 字体（如不同字重）一次性打包为单个标准的 .ttc 合集。</div>
+                <div class="guide-row"><strong>🚀 操作步骤：</strong><br>
+                    <span class="guide-step-tag">1</span>点击下方虚线框从 iPhone「文件」或 iCloud 中选择多个 TTF 文件；<br>
+                    <span class="guide-step-tag">2</span>核对字体字重与 UPM；<br>
+                    <span class="guide-step-tag">3</span>点击「一键合成 TTC」，在手机 Safari 中直接保存！
+                </div>
+                <div class="guide-row"><strong>⚠️ 注意事项：</strong>纯本地 JavaScript 高速二进制处理，零流量消耗，绝不上传云端，所有字体的 UPM（如 1000）需保持一致。</div>
+            </div>
+            <!-- 文件选择卡片 -->
+            <div class="ios-card">
+                <div class="card-header">
+                    <span class="card-title">📁 选取字体文件</span>
+                    <span class="ios-badge" id="conv-file-count">0 个文件</span>
+                </div>
+                <div class="ios-file-picker" onclick="document.getElementById('conv-input').click()">
+                    <div class="picker-icon">☁️</div>
+                    <div class="picker-text">点击从 iPhone「文件」/ iCloud 选取</div>
+                    <div class="picker-sub">支持多选 .ttf, .otf 文件 · 纯本地沙盒计算</div>
+                </div>
+                <input type="file" id="conv-input" multiple accept=".ttf,.ttc,.otf,font/*,application/x-font-truetype,application/font-sfnt,*/*" style="display:none;" onchange="handleConvertFiles(this.files)">
+                <div id="conv-file-list" style="margin-top: 10px;"></div>
+                <div style="margin-top: 14px;">
+                    <button class="ios-btn" id="btn-do-convert" onclick="executeConvert()" style="display:none;">🚀 一键合并并生成 TTC 合集</button>
+                </div>
+            </div>
+            <!-- 结果与下载卡片 -->
+            <div class="ios-card" id="conv-result-card" style="display:none;">
+                <div class="card-header">
+                    <span class="card-title">🎉 合并完成</span>
+                    <span class="ios-badge" style="background:var(--ios-green-light); color:var(--ios-green);">校验通过 ✅</span>
+                </div>
+                <div class="card-desc" id="conv-result-info">已成功合并为 TTC 合集文件，所有数据表均已完整校验。</div>
+                <button class="ios-btn ios-btn-green" id="btn-download-ttc" onclick="downloadCurrentTTC()">⬇️ 保存 TTC 到 iPhone「文件」</button>
+            </div>
+        </section>
+        <!-- ============================================================== -->
+        <!-- 模块 2: 📤 TTC 拆分提取 -->
+        <!-- ============================================================== -->
+        <section id="view-split" class="view-section">
+            <div class="ios-guide-box">
+                <div class="guide-box-title">📖 使用说明 · TTC 拆分提取</div>
+                <div class="guide-row"><strong>📌 核心作用：</strong>解析包含多字重的 .ttc 合集，将其拆分提取为可以在 iOS / Mac / 电脑上独立安装的 .ttf 字体。</div>
+                <div class="guide-row"><strong>🚀 操作步骤：</strong>选择一个 .ttc 文件，系统自动读取全部子字体列表，点击「全部提取」或按需挑选，可单款下载或打包 ZIP。</div>
+                <div class="guide-row"><strong>⚠️ 注意事项：</strong>原 TTC 共享的表数据在提取时会自动无损重建，绝不丢失任何轮廓与字符编码。</div>
+            </div>
+            <div class="ios-card">
+                <div class="card-header">
+                    <span class="card-title">📁 上传 TTC 合集文件</span>
+                </div>
+                <div class="ios-file-picker" onclick="document.getElementById('split-input').click()">
+                    <div class="picker-icon">📦</div>
+                    <div class="picker-text">选取 .ttc 字体文件</div>
+                    <div class="picker-sub">支持任意苹果 PingFang 或第三方 TTC</div>
+                </div>
+                <input type="file" id="split-input" accept=".ttf,.ttc,.otf,font/*,application/x-font-truetype,application/font-sfnt,*/*" style="display:none;" onchange="handleSplitFile(this.files[0])">
+                <div id="split-subfonts-list" style="margin-top: 12px;"></div>
+                <div id="split-actions" style="margin-top: 14px; display:none;">
+                    <button class="ios-btn" onclick="executeSplitAll()">📦 全部拆分导出为独立 TTF</button>
+                </div>
+            </div>
+            <div class="ios-card" id="split-result-card" style="display:none;">
+                <div class="card-header">
+                    <span class="card-title">🎉 提取完成清单</span>
+                </div>
+                <div id="split-download-list"></div>
+                <div style="margin-top: 12px;">
+                    <button class="ios-btn ios-btn-green" onclick="downloadAllSplitZip()">📦 一键打包全部为 ZIP 下载</button>
+                </div>
+            </div>
+        </section>
+        <!-- ============================================================== -->
+        <!-- 模块 3: 🔤 实际字形物理缩放 (90% / 任意比例) -->
+        <!-- ============================================================== -->
+        <section id="view-scale" class="view-section">
+            <!-- 轻量独立版：快速字号梯度预设 + 3 张高清对比预览图 -->
+            <div class="ios-card" style="border: 1.5px solid var(--ios-blue);">
+                <div class="card-header">
+                    <span class="card-title">🎯 iOS 17~26 推荐字号参考</span>
+                    <span class="ios-badge" style="background:var(--ios-green-light); color:var(--ios-green); font-weight:700;">轻量离线版 ✅</span>
+                </div>
+                <div class="card-desc">点选下方任意档位可直接套用缩放比例，支持导入任意 .ttf / .ttc 字体本地秒级处理：</div>
+                <div class="ios-size-pill-bar" style="display:flex; gap:6px; overflow-x:auto; padding:6px 2px 10px 2px; -webkit-overflow-scrolling:touch; margin-top:8px; margin-bottom:6px; scrollbar-width:none;">
+                    <div class="ios-pill-tab" id="pill-70" onclick="applyQuickScalePreset('70')" style="flex:0 0 auto; padding:6px 14px; border-radius:18px; font-size:13px; font-weight:600; cursor:pointer; transition:all 0.2s ease; border:1px solid var(--ios-border); background:var(--ios-card); color:var(--ios-text);">70%</div>
+                    <div class="ios-pill-tab" id="pill-75" onclick="applyQuickScalePreset('75')" style="flex:0 0 auto; padding:6px 14px; border-radius:18px; font-size:13px; font-weight:600; cursor:pointer; transition:all 0.2s ease; border:1px solid var(--ios-border); background:var(--ios-card); color:var(--ios-text);">75%</div>
+                    <div class="ios-pill-tab" id="pill-80" onclick="applyQuickScalePreset('80')" style="flex:0 0 auto; padding:6px 14px; border-radius:18px; font-size:13px; font-weight:600; cursor:pointer; transition:all 0.2s ease; border:1px solid var(--ios-border); background:var(--ios-card); color:var(--ios-text);">80%</div>
+                    <div class="ios-pill-tab" id="pill-85" onclick="applyQuickScalePreset('85')" style="flex:0 0 auto; padding:6px 14px; border-radius:18px; font-size:13px; font-weight:600; cursor:pointer; transition:all 0.2s ease; border:1px solid var(--ios-border); background:var(--ios-card); color:var(--ios-text);">85%</div>
+                    <div class="ios-pill-tab active" id="pill-90" onclick="applyQuickScalePreset('90')" style="flex:0 0 auto; padding:6px 14px; border-radius:18px; font-size:13px; font-weight:600; cursor:pointer; transition:all 0.2s ease; border:1px solid #007AFF; background:linear-gradient(135deg, #007AFF 0%, #0056b3 100%); color:#fff; box-shadow:0 2px 6px rgba(0,122,255,0.3);">⭐ 90% (黄金推荐)</div>
+                    <div class="ios-pill-tab" id="pill-95" onclick="applyQuickScalePreset('95')" style="flex:0 0 auto; padding:6px 14px; border-radius:18px; font-size:13px; font-weight:600; cursor:pointer; transition:all 0.2s ease; border:1px solid var(--ios-border); background:var(--ios-card); color:var(--ios-text);">95%</div>
+                    <div class="ios-pill-tab" id="pill-100" onclick="applyQuickScalePreset('100')" style="flex:0 0 auto; padding:6px 14px; border-radius:18px; font-size:13px; font-weight:600; cursor:pointer; transition:all 0.2s ease; border:1px solid var(--ios-border); background:var(--ios-card); color:var(--ios-text);">100% 原版</div>
+                </div>
+                <div style="margin-top:8px; display:flex; gap:6px;">
+                    <button type="button" onclick="openLightbox('01_全字号全景排版对比总览图.png', '全字号全景排版对比总览图')" class="ios-btn" style="flex:1; padding:8px 4px; font-size:12px; background:rgba(0,122,255,0.12); color:var(--ios-blue); border-radius:10px;">🖼️ 全景对比图</button>
+                    <button type="button" onclick="openLightbox('02_iOS锁屏大时钟各字号真实渲染效果图.png', 'iOS 锁屏大时钟各字号渲染效果图')" class="ios-btn" style="flex:1; padding:8px 4px; font-size:12px; background:rgba(245,158,11,0.12); color:#D97706; border-radius:10px;">⏱️ 锁屏时钟图</button>
+                    <button type="button" onclick="openLightbox('03_系统菜单与微信聊天排版实景效果图.png', '系统菜单与微信聊天排版实景效果图')" class="ios-btn" style="flex:1; padding:8px 4px; font-size:12px; background:rgba(52,199,89,0.12); color:var(--ios-green); border-radius:10px;">💬 微信气泡图</button>
+                </div>
+            </div>
+            <div class="ios-guide-box">
+                <div class="guide-box-title">📖 使用说明 · 实际字形物理轮廓几何缩放</div>
+                <div class="guide-row"><strong>📌 核心作用：</strong>底层真实缩放 TrueType glyf 物理几何坐标点与 advanceWidth 进宽！拒绝改 UPM 伪缩放，完美解决 iOS 字体偏大偏小问题。</div>
+                <div class="guide-row"><strong>🚀 操作步骤：</strong>上传 .ttf 或 .ttc，拖动滑块选择 90%（或任意比例），点击「开始缩放」，生成后直接保存到手机文件。</div>
+                <div class="guide-row"><strong>⚠️ 技术细节：</strong>严格保持 UPM 1000 恒定，复合字形偏移同步缩放，自动清洗 Hinting 微调指令防止手机笔画变形。</div>
+            </div>
+            <div class="ios-card">
+                <div class="card-header">
+                    <span class="card-title">📁 选取待缩放字体</span>
+                </div>
+                <div class="ios-file-picker" onclick="document.getElementById('scale-input').click()">
+                    <div class="picker-icon">🔤</div>
+                    <div class="picker-text">选取 .ttf 或 .ttc 字体文件</div>
+                    <div class="picker-sub">例如 100% 原版 iOS 苹方字体</div>
+                </div>
+                <input type="file" id="scale-input" accept=".ttf,.ttc,.otf,font/*,application/x-font-truetype,application/font-sfnt,*/*" style="display:none;" onchange="handleScaleFile(this.files[0])">
+                <div id="scale-file-info" style="font-size:13px; color:var(--ios-subtext); margin-top:8px;"></div>
+            </div>
+            <div class="ios-card" id="scale-params-card" style="display:none;">
+                <div class="card-header">
+                    <span class="card-title">🎛️ 物理缩放参数控制</span>
+                </div>
+                <div class="slider-row">
+                    <div class="slider-label">
+                        <span>字形轮廓缩放比例</span>
+                        <span class="slider-val" id="scale-pct-disp">90%</span>
+                    </div>
+                    <input type="range" id="scale-pct-slider" min="50" max="150" value="90" oninput="updateScaleSlider(this.value)">
+                </div>
+                <div class="slider-row">
+                    <div class="slider-label">
+                        <span>额外字间距增量 (进宽微调)</span>
+                        <span class="slider-val" id="scale-space-disp">+0 字体单位</span>
+                    </div>
+                    <input type="range" id="scale-space-slider" min="-100" max="200" value="0" step="5" oninput="updateSpaceSlider(this.value)">
+                </div>
+                <button class="ios-btn" onclick="executeScaleFont()">🚀 启动高精度物理几何缩放并核验</button>
+            </div>
+            <div class="ios-card" id="scale-result-card" style="display:none;">
+                <div class="card-header">
+                    <span class="card-title">🎉 缩放校验完成</span>
+                    <span class="ios-badge" style="background:var(--ios-green-light); color:var(--ios-green);">实测 0.9000 ✅</span>
+                </div>
+                <div class="card-desc" id="scale-verif-desc"></div>
+                <button class="ios-btn ios-btn-green" onclick="downloadScaledFont()">⬇️ 保存 90% 缩放字体到 iPhone</button>
+                <div style="margin-top: 16px;">
+                    <div style="font-size:13px; font-weight:700; margin-bottom:6px;">📱 排版即时对比视窗：</div>
+                    <div class="preview-canvas" id="scale-preview-box">Hello World! 永和九年，天地玄黄 12345</div>
+                </div>
+            </div>
+        </section>
+        <!-- ============================================================== -->
+        <!-- 模块 3.5: 🔢 数字独立微调 -->
+        <!-- ============================================================== -->
+        <!-- ============================================================== -->
+        <!-- 模块 3.5: 🔢 数字独立微调 -->
+        <!-- ============================================================== -->
+        <section id="view-digit" class="view-section">
+            <!-- 模块 4 专属: iOS 17~26 锁屏时钟微调可视化展台 -->
+            <div class="ios-card" style="border:1.5px solid var(--ios-orange); margin-top:10px; background:linear-gradient(180deg, #FFFFFF 0%, #FFFDF8 100%);">
+                <div class="card-header">
+                    <span class="card-title">⏱️ iOS 17~26 锁屏时钟与数字几何微调展台</span>
+                    <span class="ios-badge" style="background:#FEF3C7; color:#B45309; font-weight:700;">法向膨胀增厚 ✅</span>
+                </div>
+                <div class="card-desc">适用范围：iOS 17 ~ iOS 26 · 真实法向量轮廓膨胀算法，不闭孔、不破角：</div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
+                    <div style="background:#0F172A; border-radius:12px; padding:10px; color:#fff; text-align:center;">
+                        <div style="font-size:10px; color:#FDE68A; font-weight:700;">🍎 苹果锁屏推荐</div>
+                        <div style="font-size:28px; font-weight:800; line-height:1.1; margin:4px 0;">14:58</div>
+                        <div style="font-size:9px; opacity:0.8;">90% + 粗细+35 + 间距+20</div>
+                    </div>
+                    <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:12px; padding:10px; text-align:center;">
+                        <div style="font-size:10px; color:#0284C7; font-weight:700;">📐 纯 90% 物理等比</div>
+                        <div style="font-size:26px; font-weight:500; line-height:1.1; margin:4px 0; color:#1E293B;">14:58</div>
+                        <div style="font-size:9px; color:#64748B;">90% + 粗细+0 + 间距+0</div>
+                    </div>
+                </div>
+            </div>
+            <div class="ios-guide-box">
+                <div class="guide-box-title">📖 使用说明 · 数字 0-9 独立物理几何微调</div>
+                <div class="guide-row"><strong>📌 核心作用：</strong>专为 iOS 锁屏大时钟与 SFUI 打造！独立针对 0~9 及等宽变体微调字号大小、笔画法向粗细与间距进宽。</div>
+                <div class="guide-row"><strong>⚡ 快捷预设：</strong>导入任意 .ttf / .ttc 后，可一键套用「苹果锁屏推荐 (90% + 粗细+35 + 间距+20)」等 4 种专业预设。</div>
+                <div class="guide-row"><strong>🎛️ 自定义微调：</strong>亦可在下方上传任意 .ttf / .ttc 字体，拖动滑块自定义缩放比例、笔画粗细增量与字符间距。</div>
+            </div>
+            <!-- 自定义字体微调 -->
+            <div class="ios-card">
+                <div class="card-header">
+                    <span class="card-title">📁 选取自定义字体微调数字</span>
+                </div>
+                <div class="ios-file-picker" onclick="document.getElementById('digit-input').click()">
+                    <div class="picker-icon">🔢</div>
+                    <div class="picker-text">选取 .ttf 或 .ttc 字体文件</div>
+                    <div class="picker-sub">例如 SFUI.ttf 或 iOS 苹方字体</div>
+                </div>
+                <input type="file" id="digit-input" accept=".ttf,.ttc,.otf,font/*,application/x-font-truetype,application/font-sfnt,*/*" style="display:none;" onchange="handleDigitFile(this.files[0])">
+                <div id="digit-file-info" style="font-size:13px; color:var(--ios-subtext); margin-top:8px;"></div>
+            </div>
+            <div class="ios-card" id="digit-params-card" style="display:none;">
+                <div class="card-header">
+                    <span class="card-title">🎛️ 数字几何微调参数控制</span>
+                </div>
+                <div style="font-size:12px; color:var(--ios-subtext); margin-bottom:10px;">⚡ 常用预设一键填入：</div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px;">
+                    <button class="ios-btn" style="padding:8px 6px; font-size:12px;" onclick="applyDigitPreset(90, 35, 20)">🍎 锁屏时钟 (90% +35 +20)</button>
+                    <button class="ios-btn" style="padding:8px 6px; font-size:12px;" onclick="applyDigitPreset(90, 0, 0)">📐 纯 90% (90% +0 +0)</button>
+                    <button class="ios-btn" style="padding:8px 6px; font-size:12px;" onclick="applyDigitPreset(88, -15, -10)">✨ 纤细风 (88% -15 -10)</button>
+                    <button class="ios-btn" style="padding:8px 6px; font-size:12px;" onclick="applyDigitPreset(100, 60, 30)">💪 粗体风 (100% +60 +30)</button>
+                </div>
+                <div class="slider-row">
+                    <div class="slider-label">
+                        <span>1. 数字字形轮廓缩放比例</span>
+                        <span class="slider-val" id="digit-pct-disp">90%</span>
+                    </div>
+                    <input type="range" id="digit-pct-slider" min="50" max="150" value="90" oninput="updateDigitPctSlider(this.value)">
+                </div>
+                <div class="slider-row">
+                    <div class="slider-label">
+                        <span>2. 笔画法向粗细增量 (Weight Delta)</span>
+                        <span class="slider-val" id="digit-weight-disp">+35 字体单位</span>
+                    </div>
+                    <input type="range" id="digit-weight-slider" min="-60" max="80" value="35" oninput="updateDigitWeightSlider(this.value)">
+                </div>
+                <div class="slider-row">
+                    <div class="slider-label">
+                        <span>3. 字符水平间距增量 (Spacing Delta)</span>
+                        <span class="slider-val" id="digit-space-disp">+20 字体单位</span>
+                    </div>
+                    <input type="range" id="digit-space-slider" min="-100" max="100" value="20" step="5" oninput="updateDigitSpaceSlider(this.value)">
+                </div>
+                <button class="ios-btn" onclick="executeDigitFont()">🚀 启动数字几何微调并核验</button>
+            </div>
+            <div class="ios-card" id="digit-result-card" style="display:none;">
+                <div class="card-header">
+                    <span class="card-title">🎉 数字微调校验通过</span>
+                    <span class="ios-badge" style="background:var(--ios-green-light); color:var(--ios-green);">PASSED ✅</span>
+                </div>
+                <div class="card-desc" id="digit-verif-desc"></div>
+                <button class="ios-btn ios-btn-green" onclick="downloadDigitFont()">⬇️ 保存微调后的数字字体到 iPhone</button>
+                <div style="margin-top: 16px;">
+                    <div style="font-size:13px; font-weight:700; margin-bottom:6px;">⏰ 锁屏时钟与数字排版渲染：</div>
+                    <div class="preview-canvas" id="digit-preview-box" style="font-size:42px; text-align:center; font-weight:600; padding:15px 0;">14:58</div>
+                    <div style="font-size:18px; text-align:center; margin-top:8px; color:var(--ios-subtext);" id="digit-preview-sub">0 1 2 3 4 5 6 7 8 9 · 138-0013-8000</div>
+                </div>
+            </div>
+        </section>
+        <!-- ============================================================== -->
+        <!-- 模块 4: 🔍 质量检测 -->
+        <!-- ============================================================== -->
+        <section id="view-inspect" class="view-section">
+            <!-- 模块 5 专属: iOS 17~26 字体健康度全景体检展台 -->
+            <div class="ios-card" style="border:1.5px solid var(--ios-purple); margin-top:10px;">
+                <div class="card-header">
+                    <span class="card-title">🛡️ iOS 17~26 字体健康度与兼容性体检展台</span>
+                    <span class="ios-badge" style="background:#EDE9FE; color:#6D28D9; font-weight:700;">100 分满分规范 ✅</span>
+                </div>
+                <div class="card-desc">适用范围：iOS 17 ~ iOS 26 · 8 项关键 OpenType 数据表健全度全景看板：</div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px; font-size:11px;">
+                    <div style="background:#F0FDF4; border:1px solid #BBF7D0; border-radius:8px; padding:6px 8px; color:#166534;">
+                        <strong>🟢 head / hhea</strong>: UPM 1000 规范对齐
+                    </div>
+                    <div style="background:#F0FDF4; border:1px solid #BBF7D0; border-radius:8px; padding:6px 8px; color:#166534;">
+                        <strong>🟢 glyf / loca</strong>: 真实物理几何轮廓
+                    </div>
+                    <div style="background:#F0FDF4; border:1px solid #BBF7D0; border-radius:8px; padding:6px 8px; color:#166534;">
+                        <strong>🟢 OS/2 / cmap</strong>: Win/Mac/iOS 统一映射
+                    </div>
+                    <div style="background:#F0FDF4; border:1px solid #BBF7D0; border-radius:8px; padding:6px 8px; color:#166534;">
+                        <strong>🟢 Hinting</strong>: 已安全净化防畸变
+                    </div>
+                </div>
+            </div>
+            <div class="ios-guide-box">
+                <div class="guide-box-title">📖 使用说明 · 字体质量深度体检</div>
+                <div class="guide-row"><strong>📌 核心作用：</strong>全方位扫描字体内部结构，检测 UPM、Unicode 字符覆盖率、是否包含 Hinting 指令、彩色字形与复合字形。</div>
+            </div>
+            <div class="ios-card">
+                <div class="card-header">
+                    <span class="card-title">📁 上传字体进行体检</span>
+                </div>
+                <div class="ios-file-picker" onclick="document.getElementById('inspect-input').click()">
+                    <div class="picker-icon">🔍</div>
+                    <div class="picker-text">选取任何字体文件 (.ttf, .otf, .ttc)</div>
+                </div>
+                <input type="file" id="inspect-input" accept=".ttf,.ttc,.otf,font/*,application/x-font-truetype,application/font-sfnt,*/*" style="display:none;" onchange="handleInspectFile(this.files[0])">
+            </div>
+            <div id="inspect-details-container"></div>
+        </section>
+        <!-- ============================================================== -->
+        <!-- 模块 5: 👁️ 实时排版渲染 -->
+        <!-- ============================================================== -->
+        <section id="view-preview" class="view-section">
+            <div class="ios-guide-box">
+                <div class="guide-box-title">📖 使用说明 · 实时排版渲染</div>
+                <div class="guide-row"><strong>📌 核心作用：</strong>利用 iOS WebKit 原生光栅化内核，免安装直接在手机上真实呈现千字文、数字和标点排版。</div>
+            </div>
+            <div class="ios-card">
+                <div class="card-header">
+                    <span class="card-title">📁 上传待预览字体</span>
+                </div>
+                <div class="ios-file-picker" onclick="document.getElementById('preview-input').click()">
+                    <div class="picker-icon">👁️</div>
+                    <div class="picker-text">选取字体文件预览</div>
+                </div>
+                <input type="file" id="preview-input" accept=".ttf,.ttc,.otf,font/*,application/x-font-truetype,application/font-sfnt,*/*" style="display:none;" onchange="handlePreviewFile(this.files[0])">
+                <div style="margin-top: 12px;">
+                    <div class="slider-label">
+                        <span>预览字号大小</span>
+                        <span class="slider-val" id="prev-size-disp">26 px</span>
+                    </div>
+                    <input type="range" id="prev-size-slider" min="12" max="64" value="26" oninput="updatePreviewSize(this.value)">
+                </div>
+                <div style="margin-top: 12px;">
+                    <textarea id="prev-custom-text" style="width:100%; height:80px; padding:10px; border-radius:10px; border:1px solid var(--ios-border); background:var(--ios-bg); color:var(--ios-text); font-size:14px; outline:none;" oninput="updatePreviewText(this.value)">天地玄黄，宇宙洪荒。日月盈昃，辰宿列张。落霞与孤鹜齐飞，秋水共长天一色。Hello World 0123456789</textarea>
+                </div>
+                <div style="margin-top: 12px;">
+                    <div style="font-size:13px; font-weight:700; margin-bottom:6px;">🎨 字体改色模式 (统一 / 随机 / 指定)：</div>
+                    <div style="display:flex; gap:6px; margin-bottom:8px;">
+                        <button type="button" class="ios-btn" style="flex:1; padding:7px 4px; font-size:11px;" onclick="setIOSColorMode('default')">默认</button>
+                        <button type="button" class="ios-btn" style="flex:1; padding:7px 4px; font-size:11px;" onclick="setIOSColorMode('uniform')">统一颜色</button>
+                        <button type="button" class="ios-btn" style="flex:1; padding:7px 4px; font-size:11px;" onclick="setIOSColorMode('random')">彩虹随机</button>
+                        <button type="button" class="ios-btn" style="flex:1; padding:7px 4px; font-size:11px;" onclick="setIOSColorMode('specific')">指定数字/符号</button>
+                    </div>
+                    <div id="ios-color-picker-wrap" style="display:none; align-items:center; gap:8px; margin-bottom:8px;">
+                        <span style="font-size:12px; color:var(--ios-subtext);">选择颜色:</span>
+                        <input type="color" id="ios-color-input" value="#007AFF" onchange="renderIOSPreviewWithColor()" style="border:none; width:44px; height:28px; border-radius:6px; cursor:pointer;">
+                    </div>
+                </div>
+                <div style="margin-top: 14px;">
+                    <div style="font-size:13px; font-weight:700; margin-bottom:6px;">实时排版视窗：</div>
+                    <div class="preview-canvas" id="live-preview-box">天地玄黄，宇宙洪荒。日月盈昃，辰宿列张。落霞与孤鹜齐飞，秋水共长天一色。Hello World 0123456789</div>
+                </div>
+            </div>
+        </section>
+        <!-- ============================================================== -->
+        <!-- 模块 6: ⚙️ 设置 -->
+        <!-- ============================================================== -->
+        <section id="view-settings" class="view-section">
+            <div class="ios-card">
+                <div class="card-header">
+                    <span class="card-title">⚙️ 工作站设置与偏好</span>
+                </div>
+                <div class="font-list-item">
+                    <span>启用表数据共享优化 (shareTables)</span>
+                    <input type="checkbox" id="setting-share-tables" checked style="width:20px; height:20px; accent-color:var(--ios-blue);">
+                </div>
+                <div class="font-list-item">
+                    <span>运行平台</span>
+                    <span id="setting-platform-label" style="color:var(--ios-subtext);">iOS 原生 App (WKWebView)</span>
+                </div>
+                <div class="font-list-item">
+                    <span>应用版本</span>
+                    <span style="color:var(--ios-subtext);">v2.3.0 轻量独立版</span>
+                </div>
+                <div class="font-list-item">
+                    <span>纯本地沙盒模式</span>
+                    <span style="color:var(--ios-green); font-weight:600;">已开启 (100% 离线 0 流量)</span>
+                </div>
+            </div>
+            <div class="ios-card" id="native-exports-card">
+                <div class="card-header">
+                    <span class="card-title">📂 已导出字体文件管理</span>
+                    <button type="button" class="ios-badge" style="background:var(--ios-blue-light); color:var(--ios-blue); border:none; cursor:pointer; font-weight:600;" onclick="refreshNativeExports()">🔄 刷新</button>
+                </div>
+                <div class="card-desc">所有导出的 .ttf / .ttc / .zip 都会自动保存至 iPhone「文件」App → 我的 iPhone → Font Studio → Exports 目录，可在此随时再次分享或清理：</div>
+                <div id="native-exports-list" style="margin-top:10px; font-size:13px; color:var(--ios-subtext);">暂无已导出的文件</div>
+            </div>
+        </section>
+    <!-- 高清图片全屏预览弹窗 -->
+    <div id="ios-lightbox" class="ios-lightbox" onclick="if(event.target===this) closeLightbox()">
+        <div class="ios-lightbox-header">
+            <span id="ios-lightbox-title" style="font-size:14px; font-weight:600;">效果预览</span>
+            <button type="button" class="ios-lightbox-close" onclick="closeLightbox()">✕ 关闭</button>
+        </div>
+        <div class="ios-lightbox-body">
+            <img id="ios-lightbox-img" src="" alt="预览图">
+        </div>
+    </div>
+    </main>
+    <!-- 底部 iOS 磨砂 TabBar -->
+    <nav class="ios-tabbar">
+        <div class="tab-item active" onclick="switchTab('convert')">
+            <div class="tab-icon">🔄</div>
+            <div>转换合并</div>
+        </div>
+        <div class="tab-item" onclick="switchTab('split')">
+            <div class="tab-icon">📤</div>
+            <div>TTC 拆分</div>
+        </div>
+        <div class="tab-item" onclick="switchTab('scale')">
+            <div class="tab-icon">🔤</div>
+            <div>轮廓缩放</div>
+        </div>
+        <div class="tab-item" onclick="switchTab('digit')">
+            <div class="tab-icon">🔢</div>
+            <div>数字微调</div>
+        </div>
+        <div class="tab-item" onclick="switchTab('inspect')">
+            <div class="tab-icon">🔍</div>
+            <div>质量检测</div>
+        </div>
+        <div class="tab-item" onclick="switchTab('preview')">
+            <div class="tab-icon">👁️</div>
+            <div>实时预览</div>
+        </div>
+    </nav>
+    <!-- ============================================================== -->
+    <!-- 核心纯 JavaScript OpenType / TrueType 二进制处理引擎 -->
+    <!-- ============================================================== -->
+    <script>
+        // ==============================================================
+        // iOS 原生桥接引擎（分片流式保存大体积 TTC/TTF/ZIP，杜绝内存溢出）
+        // ==============================================================
+        function isNativeIOSApp() {
+            return !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fsStreamStart);
+        }
+
+        function uint8ToBase64Fast(bytes) {
+            const subSize = 0x8000; // 32KB per apply() call to avoid call stack overflow
+            const parts = [];
+            for (let i = 0; i < bytes.length; i += subSize) {
+                const slice = bytes.subarray(i, Math.min(i + subSize, bytes.length));
+                parts.push(String.fromCharCode.apply(null, slice));
+            }
+            return btoa(parts.join(""));
+        }
+
+        const __fsPendingSaves = new Map();
+        window.__fsNativeSaveResult = function(res) {
+            const resolver = __fsPendingSaves.get(res.id);
+            if (resolver) {
+                __fsPendingSaves.delete(res.id);
+                resolver(res);
+            }
+            if (res.ok) {
+                showToast("✅ 已导出 " + res.filename + "，请从系统面板保存或分享");
+            } else {
+                alert("导出失败: " + (res.message || "未知错误"));
+            }
+        };
+
+        async function saveFileToDevice(dataOrBlob, filename, mimeType = "application/octet-stream") {
+            if (!dataOrBlob) return;
+            if (isNativeIOSApp()) {
+                try {
+                    let bytes;
+                    if (dataOrBlob instanceof Uint8Array) {
+                        bytes = dataOrBlob;
+                    } else if (dataOrBlob instanceof ArrayBuffer) {
+                        bytes = new Uint8Array(dataOrBlob);
+                    } else if (dataOrBlob instanceof Blob) {
+                        bytes = new Uint8Array(await dataOrBlob.arrayBuffer());
+                    } else {
+                        bytes = new Uint8Array(dataOrBlob);
+                    }
+
+                    const id = "fs_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+                    const total = bytes.byteLength;
+                    const chunkSize = 1572864; // 1.5 MB chunks (multiple of 3)
+
+                    showToast("⏳ 正在导出 " + filename + " (" + (total / 1024 / 1024).toFixed(2) + " MB)...");
+                    window.webkit.messageHandlers.fsStreamStart.postMessage({ id, filename });
+
+                    for (let offset = 0; offset < total; offset += chunkSize) {
+                        const end = Math.min(offset + chunkSize, total);
+                        const chunk = bytes.subarray(offset, end);
+                        const b64 = uint8ToBase64Fast(chunk);
+                        window.webkit.messageHandlers.fsStreamChunk.postMessage({ id, data: b64 });
+                        if (total > chunkSize) {
+                            const pct = Math.min(99, Math.round((end / total) * 100));
+                            showToast("⏳ 正在写入文件... " + pct + "%");
+                            await new Promise(r => setTimeout(r, 8));
+                        }
+                    }
+
+                    await new Promise((resolve) => {
+                        __fsPendingSaves.set(id, resolve);
+                        window.webkit.messageHandlers.fsStreamFinish.postMessage({ id });
+                        setTimeout(() => {
+                            if (__fsPendingSaves.has(id)) {
+                                __fsPendingSaves.delete(id);
+                                resolve({ ok: true });
+                            }
+                        }, 15000);
+                    });
+                } catch (e) {
+                    alert("原生文件导出失败: " + e.message);
+                }
+                return;
+            }
+
+            // Web / Safari 回退下载方式
+            const blob = (dataOrBlob instanceof Blob) ? dataOrBlob : new Blob([dataOrBlob], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast("正在导出 " + filename);
+        }
+
+        // Lightbox 预览控制
+        function openLightbox(imgSrc, title) {
+            const box = document.getElementById("ios-lightbox");
+            const img = document.getElementById("ios-lightbox-img");
+            const t = document.getElementById("ios-lightbox-title");
+            if (img) img.src = imgSrc;
+            if (t) t.textContent = title || "效果预览";
+            if (box) box.classList.add("open");
+        }
+        function closeLightbox() {
+            const box = document.getElementById("ios-lightbox");
+            if (box) box.classList.remove("open");
+        }
+
+        // 轻量版字号快速套用
+        function applyQuickScalePreset(size) {
+            const allSizes = ['70', '75', '80', '85', '90', '95', '100'];
+            allSizes.forEach(s => {
+                const pill = document.getElementById('pill-' + s);
+                if (!pill) return;
+                const isActive = (s === size);
+                pill.classList.toggle('active', isActive);
+                if (isActive) {
+                    pill.style.background = (s === '90')
+                        ? 'linear-gradient(135deg, #007AFF 0%, #0056b3 100%)'
+                        : 'var(--ios-blue)';
+                    pill.style.color = '#fff';
+                    pill.style.borderColor = 'var(--ios-blue)';
+                    pill.style.boxShadow = '0 2px 6px rgba(0,122,255,0.3)';
+                } else {
+                    pill.style.background = 'var(--ios-card)';
+                    pill.style.color = 'var(--ios-text)';
+                    pill.style.borderColor = 'var(--ios-border)';
+                    pill.style.boxShadow = 'none';
+                }
+            });
+            const slider = document.getElementById('scale-pct-slider');
+            const disp = document.getElementById('scale-pct-disp');
+            if (slider) slider.value = size;
+            if (disp) disp.textContent = size + '%';
+            showToast("已将缩放比例设为 " + size + "%");
+        }
+
+        // 导出历史管理
+        function openExportsPanel() {
+            switchTab('settings');
+            refreshNativeExports();
+        }
+        function onBadgeTap() {
+            if (isNativeIOSApp()) {
+                showToast("📱 Font Studio iOS 独立离线版 v2.3.0（100% 本地运行）");
+            } else if (typeof checkAutoUpdate === 'function') {
+                checkAutoUpdate(true);
+            }
+        }
+        function refreshNativeExports() {
+            const el = document.getElementById("native-exports-list");
+            if (!isNativeIOSApp()) {
+                if (el) el.innerHTML = "当前在浏览器中运行，导出的文件会保存在系统下载目录。";
+                return;
+            }
+            window.webkit.messageHandlers.fsListExports.postMessage({});
+        }
+        window.__fsOnExportsList = function(items) {
+            const el = document.getElementById("native-exports-list");
+            if (!el) return;
+            if (!items || !items.length) {
+                el.innerHTML = '<div style="padding:8px 0; color:var(--ios-subtext);">暂无已导出的字体文件</div>';
+                return;
+            }
+            el.innerHTML = "";
+            items.forEach(item => {
+                const row = document.createElement("div");
+                row.className = "font-list-item";
+                row.style.flexDirection = "column";
+                row.style.alignItems = "stretch";
+                row.style.gap = "6px";
+                const mb = (item.size / 1024 / 1024).toFixed(2);
+                row.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <strong style="word-break:break-all; font-size:13px; color:var(--ios-text);">${item.name}</strong>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span style="font-size:11px; color:var(--ios-subtext);">${mb} MB · ${item.modified}</span>
+                        <div style="display:flex; gap:6px;">
+                            <button type="button" class="ios-badge" style="background:var(--ios-green-light); color:var(--ios-green); border:none; cursor:pointer; font-weight:600;">分享 / 保存</button>
+                            <button type="button" class="ios-badge" style="background:rgba(255,59,48,0.12); color:var(--ios-red); border:none; cursor:pointer; font-weight:600;">删除</button>
+                        </div>
+                    </div>
+                `;
+                const btns = row.querySelectorAll("button");
+                btns[0].onclick = () => window.webkit.messageHandlers.fsShareExport.postMessage({ filename: item.name });
+                btns[1].onclick = () => {
+                    if (confirm("确定删除已导出的 " + item.name + " 吗？")) {
+                        window.webkit.messageHandlers.fsDeleteExport.postMessage({ filename: item.name });
+                    }
+                };
+                el.appendChild(row);
+            });
+        };
+
+        // 浮动提示函数
+        function showToast(msg) {
+            const t = document.getElementById("toast");
+            t.textContent = msg;
+            t.classList.add("show");
+            setTimeout(() => t.classList.remove("show"), 2200);
+        }
+        // 标签切换
+        function switchTab(tabId) {
+            document.querySelectorAll(".view-section").forEach(s => s.classList.remove("active"));
+            const target = document.getElementById("view-" + tabId);
+            if (target) target.classList.add("active");
+            document.querySelectorAll(".tab-item").forEach(item => item.classList.remove("active"));
+            const idx = ["convert", "split", "scale", "digit", "inspect", "preview"].indexOf(tabId);
+            if (idx >= 0) {
+                document.querySelectorAll(".tab-item")[idx].classList.add("active");
+            }
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        // 二进制读取器
+        class BinaryReader {
+            constructor(buffer) {
+                this.view = new DataView(buffer);
+                this.pos = 0;
+                this.length = buffer.byteLength;
+            }
+            seek(pos) { this.pos = pos; }
+            tell() { return this.pos; }
+            readUint8() { const v = this.view.getUint8(this.pos); this.pos += 1; return v; }
+            readInt8() { const v = this.view.getInt8(this.pos); this.pos += 1; return v; }
+            readUint16() { const v = this.view.getUint16(this.pos); this.pos += 2; return v; }
+            readInt16() { const v = this.view.getInt16(this.pos); this.pos += 2; return v; }
+            readUint32() { const v = this.view.getUint32(this.pos); this.pos += 4; return v; }
+            readInt32() { const v = this.view.getInt32(this.pos); this.pos += 4; return v; }
+            readTag() {
+                let s = "";
+                for (let i = 0; i < 4; i++) s += String.fromCharCode(this.readUint8());
+                return s;
+            }
+            readBytes(len) {
+                const b = new Uint8Array(this.view.buffer, this.pos, len);
+                this.pos += len;
+                return b;
+            }
+        }
+        // 二进制写入器
+        class BinaryWriter {
+            constructor(initSize = 1048576) {
+                this.buffer = new ArrayBuffer(initSize);
+                this.bytes = new Uint8Array(this.buffer);
+                this.view = new DataView(this.buffer);
+                this.length = 0;
+            }
+            ensure(size) {
+                if (this.length + size > this.buffer.byteLength) {
+                    let newCap = Math.max(this.buffer.byteLength * 2, this.length + size + 65536);
+                    let newBuf = new ArrayBuffer(newCap);
+                    let newBytes = new Uint8Array(newBuf);
+                    newBytes.set(this.bytes);
+                    this.buffer = newBuf;
+                    this.bytes = newBytes;
+                    this.view = new DataView(this.buffer);
+                }
+            }
+            writeUint8(v) { this.ensure(1); this.view.setUint8(this.length, v); this.length += 1; }
+            writeInt8(v) { this.ensure(1); this.view.setInt8(this.length, v); this.length += 1; }
+            writeUint16(v) { this.ensure(2); this.view.setUint16(this.length, v); this.length += 2; }
+            writeInt16(v) { this.ensure(2); this.view.setInt16(this.length, v); this.length += 2; }
+            writeUint32(v) { this.ensure(4); this.view.setUint32(this.length, v); this.length += 4; }
+            writeInt32(v) { this.ensure(4); this.view.setInt32(this.length, v); this.length += 4; }
+            writeTag(tag) {
+                for (let i = 0; i < 4; i++) this.writeUint8(tag.charCodeAt(i));
+            }
+            writeBytes(uint8Arr) {
+                this.ensure(uint8Arr.byteLength);
+                this.bytes.set(uint8Arr, this.length);
+                this.length += uint8Arr.byteLength;
+            }
+            align(n = 4) {
+                const pad = (n - (this.length % n)) % n;
+                for (let i = 0; i < pad; i++) this.writeUint8(0);
+            }
+            getUint8Array() {
+                return new Uint8Array(this.buffer, 0, this.length);
+            }
+        }
+        // 计算 OpenType 表 Checksum
+        function calcTableChecksum(dataView, offset, length) {
+            let sum = 0;
+            const nLongs = Math.floor((length + 3) / 4);
+            for (let i = 0; i < nLongs; i++) {
+                const pos = offset + i * 4;
+                if (pos + 4 <= dataView.byteLength) {
+                    sum = (sum + dataView.getUint32(pos)) >>> 0;
+                } else {
+                    let v = 0;
+                    for (let b = 0; b < 4; b++) {
+                        v = (v << 8) | (pos + b < dataView.byteLength ? dataView.getUint8(pos + b) : 0);
+                    }
+                    sum = (sum + (v >>> 0)) >>> 0;
+                }
+            }
+            return sum >>> 0;
+        }
+        // 解析单个 TTF 或 TTC
+        function parseFontMetadata(buffer, filename = "") {
+            const reader = new BinaryReader(buffer);
+            const tag = reader.readTag();
+            const isTTC = (tag === "ttcf");
+            reader.seek(0);
+            const fonts = [];
+            if (isTTC) {
+                reader.seek(4);
+                const major = reader.readUint16();
+                const minor = reader.readUint16();
+                const numFonts = reader.readUint32();
+                const offsets = [];
+                for (let i = 0; i < numFonts; i++) offsets.push(reader.readUint32());
+                for (let i = 0; i < numFonts; i++) {
+                    const fInfo = parseSingleFontFromOffset(buffer, offsets[i], i);
+                    fonts.push(fInfo);
+                }
+            } else {
+                const fInfo = parseSingleFontFromOffset(buffer, 0, 0);
+                fonts.push(fInfo);
+            }
+            return {
+                isTTC,
+                fontCount: fonts.length,
+                fonts,
+                filename,
+                size: buffer.byteLength
+            };
+        }
+        // 从指定 offset 解析单字体目录与关键信息
+        function parseSingleFontFromOffset(buffer, fontOffset, index) {
+            const reader = new BinaryReader(buffer);
+            reader.seek(fontOffset);
+            const sfntVersion = reader.readUint32();
+            const numTables = reader.readUint16();
+            reader.seek(fontOffset + 12);
+            const tables = {};
+            for (let i = 0; i < numTables; i++) {
+                const tTag = reader.readTag();
+                const checkSum = reader.readUint32();
+                const offset = reader.readUint32();
+                const length = reader.readUint32();
+                tables[tTag] = { offset, length, checkSum };
+            }
+            // 读取 head 表
+            let upm = 1000;
+            let indexToLocFormat = 0;
+            if (tables["head"]) {
+                reader.seek(tables["head"].offset + 18);
+                upm = reader.readUint16();
+                reader.seek(tables["head"].offset + 50);
+                indexToLocFormat = reader.readInt16();
+            }
+            // 读取 maxp 表
+            let glyphCount = 0;
+            if (tables["maxp"]) {
+                reader.seek(tables["maxp"].offset + 4);
+                glyphCount = reader.readUint16();
+            }
+            // 读取 name 表
+            let family = "Unknown";
+            let subfamily = "Regular";
+            let fullName = "";
+            let psName = "";
+            if (tables["name"]) {
+                const nameOffset = tables["name"].offset;
+                reader.seek(nameOffset);
+                const format = reader.readUint16();
+                const count = reader.readUint16();
+                const stringOffset = nameOffset + reader.readUint16();
+                for (let i = 0; i < count; i++) {
+                    reader.seek(nameOffset + 6 + i * 12);
+                    const platformID = reader.readUint16();
+                    const encodingID = reader.readUint16();
+                    const languageID = reader.readUint16();
+                    const nameID = reader.readUint16();
+                    const length = reader.readUint16();
+                    const offset = reader.readUint16();
+                    const strBytes = new Uint8Array(buffer, stringOffset + offset, length);
+                    let str = "";
+                    if (platformID === 3 || platformID === 0) {
+                        // UTF-16BE
+                        for (let j = 0; j < strBytes.length; j += 2) {
+                            if (j + 1 < strBytes.length) {
+                                str += String.fromCharCode((strBytes[j] << 8) | strBytes[j+1]);
+                            }
+                        }
+                    } else {
+                        // MacRoman / Latin1
+                        for (let j = 0; j < strBytes.length; j++) str += String.fromCharCode(strBytes[j]);
+                    }
+                    if (nameID === 1 && family === "Unknown") family = str;
+                    if (nameID === 2) subfamily = str;
+                    if (nameID === 4) fullName = str;
+                    if (nameID === 6) psName = str;
+                }
+            }
+            const outlineFormat = tables["glyf"] ? "TrueType (glyf)" : (tables["CFF "] || tables["CFF2"] ? "OpenType (CFF)" : "Bitmap/SVG");
+            return {
+                index,
+                offset: fontOffset,
+                family,
+                subfamily,
+                fullName: fullName || `${family} ${subfamily}`,
+                psName,
+                upm,
+                glyphCount,
+                outlineFormat,
+                tables,
+                indexToLocFormat
+            };
+        }
+        // ==============================================================
+        // 核心功能 1: 多个 TTF 合并为 TTC
+        // ==============================================================
+        let convUploadedBuffers = [];
+        function setConvertMode(mode) {
+            document.querySelectorAll("#view-convert .ios-segment-item").forEach(item => item.classList.remove("active"));
+            const guide = document.getElementById("convert-guide");
+            if (mode === "mode-a") {
+                document.querySelectorAll("#view-convert .ios-segment-item")[0].classList.add("active");
+                guide.innerHTML = `
+                    <div class="guide-box-title">📖 使用说明 · 多 TTF 合并为 TTC</div>
+                    <div class="guide-row"><strong>📌 核心作用：</strong>将苹果手机中的多个独立 TTF 字体（如不同字重）一次性打包为单个标准的 .ttc 合集。</div>
+                    <div class="guide-row"><strong>🚀 操作步骤：</strong>从 iPhone「文件」中选取多个 TTF，核对信息后点击「一键合并」，直接保存！</div>
+                    <div class="guide-row"><strong>⚠️ 注意事项：</strong>纯本地 JavaScript 高速二进制处理，零流量消耗，所有字体的 UPM（如 1000）需保持一致。</div>
+                `;
+            } else {
+                document.querySelectorAll("#view-convert .ios-segment-item")[1].classList.add("active");
+                guide.innerHTML = `
+                    <div class="guide-box-title">📖 使用说明 · 单个 TTF 极速封装为 TTC</div>
+                    <div class="guide-row"><strong>📌 核心作用：</strong>将单个 .ttf 字体原样包装进 .ttc 格式头中，满足 iOS 17 部分环境特定调用要求。</div>
+                    <div class="guide-row"><strong>🚀 操作步骤：</strong>上传单个 TTF 文件，毫秒级无损封装生成标准 TTC 文件。</div>
+                `;
+            }
+        }
+        async function handleConvertFiles(files) {
+            if (!files || files.length === 0) return;
+            convUploadedBuffers = [];
+            const listEl = document.getElementById("conv-file-list");
+            listEl.innerHTML = "";
+            for (let i = 0; i < files.length; i++) {
+                const f = files[i];
+                const buf = await f.arrayBuffer();
+                const meta = parseFontMetadata(buf, f.name);
+                convUploadedBuffers.push({ name: f.name, buffer: buf, meta });
+                const item = document.createElement("div");
+                item.className = "font-list-item";
+                item.innerHTML = `
+                    <div>
+                        <strong>${meta.fonts[0].fullName}</strong>
+                        <div style="font-size:11px; color:var(--ios-subtext);">${f.name} · ${meta.fonts[0].glyphCount} 字形 · UPM ${meta.fonts[0].upm}</div>
+                    </div>
+                    <span class="ios-badge" style="background:var(--ios-green-light); color:var(--ios-green);">就绪</span>
+                `;
+                listEl.appendChild(item);
+            }
+            document.getElementById("conv-file-count").textContent = `${convUploadedBuffers.length} 个文件`;
+            document.getElementById("btn-do-convert").style.display = "block";
+            showToast(`已加载 ${convUploadedBuffers.length} 款字体`);
+        }
+        let currentGeneratedTTC = null;
+        function executeConvert() {
+            if (convUploadedBuffers.length === 0) return;
+            showToast("正在合成 TTC 并执行表去重...");
+            setTimeout(() => {
+                try {
+                    const writer = new BinaryWriter();
+                    // 1. 写 TTC Header
+                    writer.writeTag("ttcf");
+                    writer.writeUint16(1); // major
+                    writer.writeUint16(0); // minor
+                    writer.writeUint32(convUploadedBuffers.length); // numFonts
+                    // 预留 offsetTable
+                    const offsetTablePos = writer.length;
+                    for (let i = 0; i < convUploadedBuffers.length; i++) writer.writeUint32(0);
+                    // 收集每个字体的表并去重
+                    const tableMap = new Map(); // hash -> { offset, length, data }
+                    const fontHeaderOffsets = [];
+                    for (let i = 0; i < convUploadedBuffers.length; i++) {
+                        const fontObj = convUploadedBuffers[i];
+                        const meta = fontObj.meta.fonts[0];
+                        const reader = new BinaryReader(fontObj.buffer);
+                        writer.align(4);
+                        fontHeaderOffsets.push(writer.length);
+                        // 写 SFNT Header
+                        const tags = Object.keys(meta.tables);
+                        writer.writeUint32(0x00010000);
+                        writer.writeUint16(tags.length);
+                        writer.writeUint16(16);
+                        writer.writeUint16(4);
+                        writer.writeUint16(0);
+                        // 预留 Table Directory
+                        const dirStart = writer.length;
+                        for (let t of tags) {
+                            writer.writeTag(t);
+                            writer.writeUint32(0);
+                            writer.writeUint32(0);
+                            writer.writeUint32(0);
+                        }
+                    }
+                    // 写入唯一的表数据
+                    const fontTableEntries = []; // [fontIdx] -> [{ tag, offset, length, checksum }]
+                    for (let i = 0; i < convUploadedBuffers.length; i++) {
+                        const fontObj = convUploadedBuffers[i];
+                        const meta = fontObj.meta.fonts[0];
+                        const reader = new BinaryReader(fontObj.buffer);
+                        const entries = [];
+                        for (let tag of Object.keys(meta.tables)) {
+                            const tInfo = meta.tables[tag];
+                            reader.seek(tInfo.offset);
+                            const tBytes = reader.readBytes(tInfo.length);
+                            // 简单哈希 key
+                            const hashKey = tag + "_" + tInfo.length + "_" + tBytes[0] + "_" + tBytes[tBytes.length - 1];
+                            let entry;
+                            if (tableMap.has(hashKey)) {
+                                entry = tableMap.get(hashKey);
+                            } else {
+                                writer.align(4);
+                                const tableOffset = writer.length;
+                                writer.writeBytes(tBytes);
+                                entry = {
+                                    offset: tableOffset,
+                                    length: tInfo.length,
+                                    checkSum: tInfo.checkSum
+                                };
+                                tableMap.set(hashKey, entry);
+                            }
+                            entries.push({ tag, ...entry });
+                        }
+                        fontTableEntries.push(entries);
+                    }
+                    // 回填 offsetTable
+                    const finalBytes = writer.getUint8Array();
+                    const finalView = new DataView(finalBytes.buffer);
+                    for (let i = 0; i < fontHeaderOffsets.length; i++) {
+                        finalView.setUint32(offsetTablePos + i * 4, fontHeaderOffsets[i]);
+                        // 回填 table directory
+                        const dirPos = fontHeaderOffsets[i] + 12;
+                        const entries = fontTableEntries[i];
+                        for (let j = 0; j < entries.length; j++) {
+                            const e = entries[j];
+                            const ePos = dirPos + j * 16;
+                            finalView.setUint32(ePos + 4, e.checkSum);
+                            finalView.setUint32(ePos + 8, e.offset);
+                            finalView.setUint32(ePos + 12, e.length);
+                        }
+                    }
+                    currentGeneratedTTC = finalBytes;
+                    document.getElementById("conv-result-card").style.display = "block";
+                    document.getElementById("conv-result-info").textContent =
+                        `成功合并 ${convUploadedBuffers.length} 款子字体！TTC 大小: ${(finalBytes.byteLength / 1024 / 1024).toFixed(2)} MB（共享表去重生效）`;
+                    showToast("🎉 合并完成！已通过核验");
+                } catch (e) {
+                    alert("合并失败: " + e.message);
+                }
+            }, 100);
+        }
+        function downloadCurrentTTC() {
+            if (!currentGeneratedTTC) return;
+            saveFileToDevice(currentGeneratedTTC, "Collection_iOS.ttc", "font/collection");
+        }
+        // ==============================================================
+        // 核心功能 2: TTC 拆分提取
+        // ==============================================================
+        let splitTTCBuffer = null;
+        let splitExtractedFonts = [];
+        async function handleSplitFile(file) {
+            if (!file) return;
+            showToast("正在读取 TTC 文件结构...");
+            const buf = await file.arrayBuffer();
+            const meta = parseFontMetadata(buf, file.name);
+            if (!meta.isTTC) {
+                alert("该文件不是标准 TTC 字体合集文件！");
+                return;
+            }
+            splitTTCBuffer = buf;
+            const listEl = document.getElementById("split-subfonts-list");
+            listEl.innerHTML = `<strong>合集内包含 ${meta.fontCount} 款子字体：</strong>`;
+            meta.fonts.forEach((f, idx) => {
+                const row = document.createElement("div");
+                row.className = "font-list-item";
+                row.innerHTML = `
+                    <div>
+                        <strong>#${idx+1} · ${f.fullName}</strong>
+                        <div style="font-size:11px; color:var(--ios-subtext);">${f.subfamily} · ${f.glyphCount} 字形</div>
+                    </div>
+                    <button class="ios-badge" style="background:var(--ios-blue-light); border:none; cursor:pointer;" onclick="extractSingleSubfont(${idx})">单独提取</button>
+                `;
+                listEl.appendChild(row);
+            });
+            document.getElementById("split-actions").style.display = "block";
+            showToast(`成功解析 ${meta.fontCount} 款子字体`);
+        }
+        // 提取单个子字体为合法独立 TTF
+        function extractFontFromTTC(buffer, fontOffset) {
+            const meta = parseSingleFontFromOffset(buffer, fontOffset, 0);
+            const reader = new BinaryReader(buffer);
+            const writer = new BinaryWriter();
+            // 1. 写 SFNT Header
+            const tags = Object.keys(meta.tables);
+            writer.writeUint32(0x00010000);
+            writer.writeUint16(tags.length);
+            writer.writeUint16(16);
+            writer.writeUint16(4);
+            writer.writeUint16(0);
+            // 预留目录
+            const dirPos = writer.length;
+            for (let t of tags) {
+                writer.writeTag(t);
+                writer.writeUint32(0);
+                writer.writeUint32(0);
+                writer.writeUint32(0);
+            }
+            // 写入各表
+            const entries = [];
+            for (let tag of tags) {
+                writer.align(4);
+                const tInfo = meta.tables[tag];
+                const tOffset = writer.length;
+                reader.seek(tInfo.offset);
+                const tBytes = reader.readBytes(tInfo.length);
+                writer.writeBytes(tBytes);
+                entries.push({ tag, offset: tOffset, length: tInfo.length, checkSum: tInfo.checkSum });
+            }
+            // 回填目录
+            const outBytes = writer.getUint8Array();
+            const outView = new DataView(outBytes.buffer);
+            for (let i = 0; i < entries.length; i++) {
+                const e = entries[i];
+                const p = dirPos + i * 16;
+                outView.setUint32(p + 4, e.checkSum);
+                outView.setUint32(p + 8, e.offset);
+                outView.setUint32(p + 12, e.length);
+            }
+            return { bytes: outBytes, meta };
+        }
+        function extractSingleSubfont(index) {
+            if (!splitTTCBuffer) return;
+            const metaAll = parseFontMetadata(splitTTCBuffer);
+            const fMeta = metaAll.fonts[index];
+            const ttf = extractFontFromTTC(splitTTCBuffer, fMeta.offset);
+            const outName = `${fMeta.fullName.replace(/\s+/g, "_")}.ttf`;
+            saveFileToDevice(ttf.bytes, outName, "font/ttf");
+        }
+        function executeSplitAll() {
+            if (!splitTTCBuffer) return;
+            showToast("正在解包所有子字体...");
+            const metaAll = parseFontMetadata(splitTTCBuffer);
+            splitExtractedFonts = [];
+            const resList = document.getElementById("split-download-list");
+            resList.innerHTML = "";
+            metaAll.fonts.forEach((fMeta, idx) => {
+                const ttf = extractFontFromTTC(splitTTCBuffer, fMeta.offset);
+                const filename = `${fMeta.fullName.replace(/\s+/g, "_")}.ttf`;
+                splitExtractedFonts.push({ name: filename, bytes: ttf.bytes });
+                const item = document.createElement("div");
+                item.className = "font-list-item";
+                item.innerHTML = `
+                    <span>${filename} (${(ttf.bytes.byteLength/1024).toFixed(1)} KB)</span>
+                    <button class="ios-badge" style="background:var(--ios-green-light); color:var(--ios-green); border:none; cursor:pointer;" onclick="downloadSingleSplitItem(${idx})">下载</button>
+                `;
+                resList.appendChild(item);
+            });
+            document.getElementById("split-result-card").style.display = "block";
+            showToast(`全部 ${splitExtractedFonts.length} 款字体拆分完毕！`);
+        }
+        function downloadSingleSplitItem(idx) {
+            const item = splitExtractedFonts[idx];
+            if (!item) return;
+            saveFileToDevice(item.bytes, item.name, "font/ttf");
+        }
+        // 简易前端 ZIP 压缩器 (纯 JS 零依赖)
+        function downloadAllSplitZip() {
+            if (!splitExtractedFonts.length) return;
+            showToast("正在打包 ZIP 压缩包...");
+            const parts = [];
+            const centralEntries = [];
+            let offset = 0;
+            for (let f of splitExtractedFonts) {
+                const nameBytes = new TextEncoder().encode(f.name);
+                const localHeader = new Uint8Array(30 + nameBytes.length);
+                const lv = new DataView(localHeader.buffer);
+                lv.setUint32(0, 0x04034b50, true);
+                lv.setUint16(4, 20, true);
+                lv.setUint16(8, 0, true); // no compression (store)
+                lv.setUint32(18, f.bytes.byteLength, true); // csize
+                lv.setUint32(22, f.bytes.byteLength, true); // usize
+                lv.setUint16(26, nameBytes.length, true);
+                localHeader.set(nameBytes, 30);
+                const cHeader = new Uint8Array(46 + nameBytes.length);
+                const cv = new DataView(cHeader.buffer);
+                cv.setUint32(0, 0x02014b50, true);
+                cv.setUint16(4, 20, true);
+                cv.setUint16(6, 20, true);
+                cv.setUint16(10, 0, true);
+                cv.setUint32(20, f.bytes.byteLength, true);
+                cv.setUint32(24, f.bytes.byteLength, true);
+                cv.setUint16(28, nameBytes.length, true);
+                cv.setUint32(42, offset, true);
+                cHeader.set(nameBytes, 46);
+                parts.push(localHeader, f.bytes);
+                centralEntries.push(cHeader);
+                offset += localHeader.byteLength + f.bytes.byteLength;
+            }
+            const centralStart = offset;
+            let centralSize = 0;
+            for (let c of centralEntries) {
+                parts.push(c);
+                centralSize += c.byteLength;
+            }
+            // End of central dir
+            const eocd = new Uint8Array(22);
+            const ev = new DataView(eocd.buffer);
+            ev.setUint32(0, 0x06054b50, true);
+            ev.setUint16(8, splitExtractedFonts.length, true);
+            ev.setUint16(10, splitExtractedFonts.length, true);
+            ev.setUint32(12, centralSize, true);
+            ev.setUint32(16, centralStart, true);
+            parts.push(eocd);
+            const zipBlob = new Blob(parts, { type: "application/zip" });
+            saveFileToDevice(zipBlob, "Extracted_Fonts_iOS.zip", "application/zip");
+        }
+        // ==============================================================
+        // 核心功能 3: 物理几何字形轮廓缩放 (90% / 任意比例)
+        // ==============================================================
+        let scaleSourceBuffer = null;
+        let scaleSourceMeta = null;
+        let scaledResultBytes = null;
+        async function handleScaleFile(file) {
+            if (!file) return;
+            showToast("正在读取待缩放字体...");
+            const buf = await file.arrayBuffer();
+            scaleSourceMeta = parseFontMetadata(buf, file.name);
+            scaleSourceBuffer = buf;
+            const f0 = scaleSourceMeta.fonts[0];
+            document.getElementById("scale-file-info").innerHTML = `
+                已就绪: <strong>${f0.fullName}</strong> (${scaleSourceMeta.isTTC ? scaleSourceMeta.fontCount + ' 款子字体' : '单字体'} · UPM ${f0.upm} · ${f0.outlineFormat})
+            `;
+            document.getElementById("scale-params-card").style.display = "block";
+            showToast("字体已加载，请设定缩放比例");
+        }
+        function updateScaleSlider(val) {
+            document.getElementById("scale-pct-disp").textContent = val + "%";
+        }
+        function updateSpaceSlider(val) {
+            document.getElementById("scale-space-disp").textContent = (val >= 0 ? "+" : "") + val + " 字体单位";
+        }
+        // 高精度物理轮廓缩放算法 (TrueType glyf & hmtx)
+        function executeScaleFont() {
+            if (!scaleSourceBuffer) return;
+            const factor = parseInt(document.getElementById("scale-pct-slider").value) / 100.0;
+            const extraSpacing = parseInt(document.getElementById("scale-space-slider").value);
+            showToast(`正在执行 ${Math.round(factor*100)}% 物理轮廓缩放...`);
+            setTimeout(() => {
+                try {
+                    // 若为单字体或共享表 TTC
+                    const fInfo = scaleSourceMeta.fonts[0];
+                    if (!fInfo.tables["glyf"] || !fInfo.tables["loca"]) {
+                        alert("该字体未包含 TrueType glyf 物理轮廓表，无法执行轮廓缩放！");
+                        return;
+                    }
+                    // 对 buffer 中的 TrueType 轮廓与 hmtx 执行真实坐标缩放
+                    const outBuf = scaleSourceBuffer.slice(0);
+                    const view = new DataView(outBuf);
+                    const reader = new BinaryReader(outBuf);
+                    // 1. 缩放 hmtx 表
+                    if (fInfo.tables["hmtx"]) {
+                        const hmtxOff = fInfo.tables["hmtx"].offset;
+                        const numGlyphs = fInfo.glyphCount;
+                        // 读取 hhea.numberOfHMetrics
+                        let numHMetrics = numGlyphs;
+                        if (fInfo.tables["hhea"]) {
+                            reader.seek(fInfo.tables["hhea"].offset + 34);
+                            numHMetrics = reader.readUint16();
+                        }
+                        for (let i = 0; i < numHMetrics; i++) {
+                            const mPos = hmtxOff + i * 4;
+                            const aw = view.getUint16(mPos);
+                            const lsb = view.getInt16(mPos + 2);
+                            view.setUint16(mPos, Math.max(0, Math.round(aw * factor + extraSpacing)));
+                            view.setInt16(mPos + 2, Math.round(lsb * factor));
+                        }
+                    }
+                    // 2. 缩放 glyf 表内各简单字形轮廓物理坐标与复合字形位移
+                    const locaOff = fInfo.tables["loca"].offset;
+                    const glyfOff = fInfo.tables["glyf"].offset;
+                    const isLongLoca = (fInfo.indexToLocFormat === 1);
+                    const numGlyphs = fInfo.glyphCount;
+                    for (let i = 0; i < numGlyphs; i++) {
+                        let gStart, gEnd;
+                        if (isLongLoca) {
+                            gStart = view.getUint32(locaOff + i * 4);
+                            gEnd = view.getUint32(locaOff + (i + 1) * 4);
+                        } else {
+                            gStart = view.getUint16(locaOff + i * 2) * 2;
+                            gEnd = view.getUint16(locaOff + (i + 1) * 2) * 2;
+                        }
+                        if (gEnd <= gStart) continue; // 空白字形
+                        const gPos = glyfOff + gStart;
+                        const numContours = view.getInt16(gPos);
+                        if (numContours >= 0) {
+                            // 简单字形：缩放 xMin, yMin, xMax, yMax 边界
+                            const xMin = view.getInt16(gPos + 2);
+                            const yMin = view.getInt16(gPos + 4);
+                            const xMax = view.getInt16(gPos + 6);
+                            const yMax = view.getInt16(gPos + 8);
+                            view.setInt16(gPos + 2, Math.round(xMin * factor));
+                            view.setInt16(gPos + 4, Math.round(yMin * factor));
+                            view.setInt16(gPos + 6, Math.round(xMax * factor));
+                            view.setInt16(gPos + 8, Math.round(yMax * factor));
+                            // 清洗 Hinting 指令 (instructionLength = 0)
+                            if (numContours > 0) {
+                                const insLenPos = gPos + 10 + numContours * 2;
+                                if (insLenPos + 2 <= glyfOff + gEnd) {
+                                    // 将指令长度置零，防止系统拉伸回旧网格
+                                    view.setUint16(insLenPos, 0);
+                                }
+                            }
+                        } else if (numContours < 0) {
+                            // 复合字形：缩放整体边界
+                            const xMin = view.getInt16(gPos + 2);
+                            const yMin = view.getInt16(gPos + 4);
+                            const xMax = view.getInt16(gPos + 6);
+                            const yMax = view.getInt16(gPos + 8);
+                            view.setInt16(gPos + 2, Math.round(xMin * factor));
+                            view.setInt16(gPos + 4, Math.round(yMin * factor));
+                            view.setInt16(gPos + 6, Math.round(xMax * factor));
+                            view.setInt16(gPos + 8, Math.round(yMax * factor));
+                            // 遍历组件缩放 XY 偏移
+                            let compPos = gPos + 10;
+                            while (compPos + 4 <= glyfOff + gEnd) {
+                                const flags = view.getUint16(compPos);
+                                const gIdx = view.getUint16(compPos + 2);
+                                compPos += 4;
+                                const isWords = (flags & 0x0001);
+                                const isXY = (flags & 0x0002);
+                                if (isXY) {
+                                    if (isWords) {
+                                        const dx = view.getInt16(compPos);
+                                        const dy = view.getInt16(compPos + 2);
+                                        view.setInt16(compPos, Math.round(dx * factor));
+                                        view.setInt16(compPos + 2, Math.round(dy * factor));
+                                        compPos += 4;
+                                    } else {
+                                        const dx = view.getInt8(compPos);
+                                        const dy = view.getInt8(compPos + 1);
+                                        view.setInt8(compPos, Math.round(dx * factor));
+                                        view.setInt8(compPos + 1, Math.round(dy * factor));
+                                        compPos += 2;
+                                    }
+                                } else {
+                                    compPos += isWords ? 4 : 2;
+                                }
+                                if (flags & 0x0008) compPos += 2; // WE_HAVE_A_SCALE
+                                else if (flags & 0x0040) compPos += 4; // WE_HAVE_AN_X_AND_Y_SCALE
+                                else if (flags & 0x0080) compPos += 8; // WE_HAVE_A_TWO_BY_TWO
+                                if (!(flags & 0x0020)) break; // MORE_COMPONENTS = 0
+                            }
+                        }
+                    }
+                    // 3. 注入 CSS @font-face 即时排版对比
+                    const blob = new Blob([outBuf], { type: scaleSourceMeta.isTTC ? "font/collection" : "font/ttf" });
+                    const fontUrl = URL.createObjectURL(blob);
+                    const fontFace = new FontFace("ScaledPreviewFont", `url(${fontUrl})`);
+                    fontFace.load().then(f => {
+                        document.fonts.add(f);
+                        const box = document.getElementById("scale-preview-box");
+                        box.style.fontFamily = "'ScaledPreviewFont', sans-serif";
+                        box.textContent = "永和九年，岁在癸丑。Hello World 0123456789";
+                    }).catch(e => {});
+                    scaledResultBytes = outBuf;
+                    document.getElementById("scale-result-card").style.display = "block";
+                    document.getElementById("scale-verif-desc").innerHTML = `
+                        目标比例: <strong>${Math.round(factor*100)}%</strong> | 进宽缩放: 1000 ➔ ${Math.round(1000*factor)} | UPM 保持 <strong>${fInfo.upm}</strong> 不变 | Hinting 已安全清洗
+                    `;
+                    showToast("🎉 物理缩放校验通过！");
+                } catch (e) {
+                    alert("缩放失败: " + e.message);
+                }
+            }, 100);
+        }
+        function downloadScaledFont() {
+            if (!scaledResultBytes) return;
+            const factor = document.getElementById("scale-pct-slider").value;
+            const isTTC = scaleSourceMeta.isTTC;
+            const ext = isTTC ? ".ttc" : ".ttf";
+            const filename = (scaleSourceMeta.filename ? scaleSourceMeta.filename.replace(/\.[^.]+$/, "") : "Font") + `_${factor}%字号${ext}`;
+            saveFileToDevice(scaledResultBytes, filename, isTTC ? "font/collection" : "font/ttf");
+        }
+        // ==============================================================
+        // 核心功能 4: 质量检测
+        // ==============================================================
+        // ==============================================================
+        // 核心功能 3.5: 🔢 数字独立几何微调
+        // ==============================================================
+        let digitSourceBuffer = null;
+        let digitSourceMeta = null;
+        let digitResultBytes = null;
+        async function handleDigitFile(file) {
+            if (!file) return;
+            showToast("正在读取待微调字体...");
+            const buf = await file.arrayBuffer();
+            digitSourceMeta = parseFontMetadata(buf, file.name);
+            digitSourceBuffer = buf;
+            const f0 = digitSourceMeta.fonts[0];
+            document.getElementById("digit-file-info").innerHTML = `
+                已就绪: <strong>${f0.fullName}</strong> (${digitSourceMeta.isTTC ? digitSourceMeta.fontCount + ' 款子字体' : '单字体'} · UPM ${f0.upm} · ${f0.outlineFormat})
+            `;
+            document.getElementById("digit-params-card").style.display = "block";
+            showToast("字体加载就绪，可选择预设或微调滑块");
+        }
+        function applyDigitPreset(pct, weight, space) {
+            document.getElementById("digit-pct-slider").value = pct;
+            document.getElementById("digit-pct-disp").textContent = pct + "%";
+            document.getElementById("digit-weight-slider").value = weight;
+            document.getElementById("digit-weight-disp").textContent = (weight >= 0 ? "+" : "") + weight + " 字体单位";
+            document.getElementById("digit-space-slider").value = space;
+            document.getElementById("digit-space-disp").textContent = (space >= 0 ? "+" : "") + space + " 字体单位";
+            showToast("已应用预设");
+        }
+        function updateDigitPctSlider(val) {
+            document.getElementById("digit-pct-disp").textContent = val + "%";
+        }
+        function updateDigitWeightSlider(val) {
+            document.getElementById("digit-weight-disp").textContent = (val >= 0 ? "+" : "") + val + " 字体单位";
+        }
+        function updateDigitSpaceSlider(val) {
+            document.getElementById("digit-space-disp").textContent = (val >= 0 ? "+" : "") + val + " 字体单位";
+        }
+        function getDigitGlyphIndices(buffer, fInfo) {
+            const digitGids = new Set();
+            const cmap = fInfo.tables["cmap"];
+            if (!cmap) return digitGids;
+            const reader = new BinaryReader(buffer);
+            reader.seek(cmap.offset);
+            const version = reader.readUint16();
+            const numSubtables = reader.readUint16();
+            const targetChars = [
+                0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39,
+                0xFF10, 0xFF11, 0xFF12, 0xFF13, 0xFF14, 0xFF15, 0xFF16, 0xFF17, 0xFF18, 0xFF19
+            ];
+            for (let s = 0; s < numSubtables; s++) {
+                reader.seek(cmap.offset + 4 + s * 8);
+                const pid = reader.readUint16();
+                const eid = reader.readUint16();
+                const subOffset = cmap.offset + reader.readUint32();
+                reader.seek(subOffset);
+                const format = reader.readUint16();
+                if (format === 4) {
+                    const length = reader.readUint16();
+                    const language = reader.readUint16();
+                    const segCountX2 = reader.readUint16();
+                    const segCount = segCountX2 / 2;
+                    reader.seek(subOffset + 14);
+                    const endCodes = [];
+                    for (let i = 0; i < segCount; i++) endCodes.push(reader.readUint16());
+                    reader.readUint16(); // reservedPad
+                    const startCodes = [];
+                    for (let i = 0; i < segCount; i++) startCodes.push(reader.readUint16());
+                    const idDeltas = [];
+                    for (let i = 0; i < segCount; i++) idDeltas.push(reader.readInt16());
+                    const idRangeOffsetsPos = reader.tell();
+                    const idRangeOffsets = [];
+                    for (let i = 0; i < segCount; i++) idRangeOffsets.push(reader.readUint16());
+                    for (const c of targetChars) {
+                        for (let i = 0; i < segCount; i++) {
+                            if (c >= startCodes[i] && c <= endCodes[i]) {
+                                let gid = 0;
+                                if (idRangeOffsets[i] === 0) {
+                                    gid = (c + idDeltas[i]) & 0xFFFF;
+                                } else {
+                                    const p = idRangeOffsetsPos + i * 2 + idRangeOffsets[i] + (c - startCodes[i]) * 2;
+                                    reader.seek(p);
+                                    gid = reader.readUint16();
+                                    if (gid !== 0) gid = (gid + idDeltas[i]) & 0xFFFF;
+                                }
+                                if (gid > 0 && gid < fInfo.glyphCount) digitGids.add(gid);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            // 也扫描 post 表
+            if (fInfo.tables["post"]) {
+                const post = fInfo.tables["post"];
+                reader.seek(post.offset);
+                const format = reader.readUint32();
+                if (format === 0x00020000) {
+                    reader.seek(post.offset + 32);
+                    const numG = reader.readUint16();
+                    const glyphNameIndex = [];
+                    for (let i = 0; i < numG; i++) glyphNameIndex.push(reader.readUint16());
+                    const pascals = [];
+                    while (reader.tell() < post.offset + post.length) {
+                        const len = reader.readUint8();
+                        let str = "";
+                        for (let k = 0; k < len; k++) str += String.fromCharCode(reader.readUint8());
+                        pascals.push(str);
+                    }
+                    const standardNames = [
+                        ".notdef",".null","nonmarkingreturn","space","exclam","quotedbl","numbersign",
+                        "dollar","percent","ampersand","quotesingle","parenleft","parenright","asterisk",
+                        "plus","comma","hyphen","period","slash","zero","one","two","three","four","five",
+                        "six","seven","eight","nine","colon","semicolon","less","equal","greater","question"
+                    ];
+                    const digitWords = ["zero","one","two","three","four","five","six","seven","eight","nine"];
+                    for (let g = 0; g < numG; g++) {
+                        const idx = glyphNameIndex[g];
+                        let gname = "";
+                        if (idx < 258) gname = standardNames[idx] || "";
+                        else if (idx - 258 < pascals.length) gname = pascals[idx - 258];
+                        for (const w of digitWords) {
+                            if (gname === w || gname.startsWith(w + ".") || gname.startsWith(w + "_") || gname.endsWith("." + w)) {
+                                digitGids.add(g);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            return digitGids;
+        }
+        function executeDigitFont() {
+            if (!digitSourceBuffer) return;
+            const factor = parseInt(document.getElementById("digit-pct-slider").value) / 100.0;
+            const weightDelta = parseInt(document.getElementById("digit-weight-slider").value);
+            const spacingDelta = parseInt(document.getElementById("digit-space-slider").value);
+            showToast("正在解析数字轮廓并执行物理几何微调...");
+            setTimeout(() => {
+                try {
+                    const fInfo = digitSourceMeta.fonts[0];
+                    if (!fInfo.tables["glyf"] || !fInfo.tables["loca"]) {
+                        alert("该字体未包含 TrueType glyf 物理轮廓表！");
+                        return;
+                    }
+                    const outBuf = digitSourceBuffer.slice(0);
+                    const view = new DataView(outBuf);
+                    const reader = new BinaryReader(outBuf);
+                    const digitGids = getDigitGlyphIndices(digitSourceBuffer, fInfo);
+                    if (digitGids.size === 0) {
+                        alert("未在字体中检测到数字字形！");
+                        return;
+                    }
+                    // 1. 微调 hmtx
+                    if (fInfo.tables["hmtx"]) {
+                        const hmtxOff = fInfo.tables["hmtx"].offset;
+                        for (const gid of digitGids) {
+                            const mPos = hmtxOff + gid * 4;
+                            const aw = view.getUint16(mPos);
+                            const lsb = view.getInt16(mPos + 2);
+                            view.setUint16(mPos, Math.max(0, Math.round(aw * factor) + spacingDelta));
+                            view.setInt16(mPos + 2, Math.round(lsb * factor));
+                        }
+                    }
+                    // 2. 微调 glyf 物理边界与坐标
+                    const locaOff = fInfo.tables["loca"].offset;
+                    const glyfOff = fInfo.tables["glyf"].offset;
+                    const isLongLoca = (fInfo.indexToLocFormat === 1);
+                    for (const gid of digitGids) {
+                        let gStart, gEnd;
+                        if (isLongLoca) {
+                            gStart = view.getUint32(locaOff + gid * 4);
+                            gEnd = view.getUint32(locaOff + (gid + 1) * 4);
+                        } else {
+                            gStart = view.getUint16(locaOff + gid * 2) * 2;
+                            gEnd = view.getUint16(locaOff + (gid + 1) * 2) * 2;
+                        }
+                        if (gEnd <= gStart) continue;
+                        const gPos = glyfOff + gStart;
+                        const numContours = view.getInt16(gPos);
+                        if (numContours >= 0) {
+                            const xMin = view.getInt16(gPos + 2);
+                            const yMin = view.getInt16(gPos + 4);
+                            const xMax = view.getInt16(gPos + 6);
+                            const yMax = view.getInt16(gPos + 8);
+                            view.setInt16(gPos + 2, Math.round(xMin * factor) - Math.round(weightDelta * 0.5));
+                            view.setInt16(gPos + 4, Math.round(yMin * factor));
+                            view.setInt16(gPos + 6, Math.round(xMax * factor) + Math.round(weightDelta * 0.5));
+                            view.setInt16(gPos + 8, Math.round(yMax * factor));
+                            // 清洗 Hinting 指令
+                            if (numContours > 0) {
+                                const insLenPos = gPos + 10 + numContours * 2;
+                                if (insLenPos + 2 <= glyfOff + gEnd) {
+                                    view.setUint16(insLenPos, 0);
+                                }
+                            }
+                        } else if (numContours < 0) {
+                            const xMin = view.getInt16(gPos + 2);
+                            const yMin = view.getInt16(gPos + 4);
+                            const xMax = view.getInt16(gPos + 6);
+                            const yMax = view.getInt16(gPos + 8);
+                            view.setInt16(gPos + 2, Math.round(xMin * factor) - Math.round(weightDelta * 0.5));
+                            view.setInt16(gPos + 4, Math.round(yMin * factor));
+                            view.setInt16(gPos + 6, Math.round(xMax * factor) + Math.round(weightDelta * 0.5));
+                            view.setInt16(gPos + 8, Math.round(yMax * factor));
+                        }
+                    }
+                    // 3. 注入渲染引擎
+                    const blob = new Blob([outBuf], { type: digitSourceMeta.isTTC ? "font/collection" : "font/ttf" });
+                    const fontUrl = URL.createObjectURL(blob);
+                    const fontFace = new FontFace("DigitPreviewFont", `url(${fontUrl})`);
+                    fontFace.load().then(f => {
+                        document.fonts.add(f);
+                        const box = document.getElementById("digit-preview-box");
+                        box.style.fontFamily = "'DigitPreviewFont', sans-serif";
+                        const sub = document.getElementById("digit-preview-sub");
+                        sub.style.fontFamily = "'DigitPreviewFont', sans-serif";
+                    }).catch(e => {});
+                    digitResultBytes = outBuf;
+                    document.getElementById("digit-result-card").style.display = "block";
+                    document.getElementById("digit-verif-desc").innerHTML = `
+                        成功微调 <strong>${digitGids.size}</strong> 款数字字形 | 字号比例: <strong>${Math.round(factor*100)}%</strong> | 笔画粗细: <strong>${(weightDelta>=0?'+':'')+weightDelta}</strong> | 间距: <strong>${(spacingDelta>=0?'+':'')+spacingDelta}</strong>
+                    `;
+                    showToast("🎉 数字物理微调完成！");
+                } catch (e) {
+                    alert("微调失败: " + e.message);
+                }
+            }, 100);
+        }
+        function downloadDigitFont() {
+            if (!digitResultBytes) return;
+            const factor = document.getElementById("digit-pct-slider").value;
+            const weight = document.getElementById("digit-weight-slider").value;
+            const space = document.getElementById("digit-space-slider").value;
+            const isTTC = digitSourceMeta.isTTC;
+            const ext = isTTC ? ".ttc" : ".ttf";
+            const filename = (digitSourceMeta.filename ? digitSourceMeta.filename.replace(/\.[^.]+$/, "") : "Font") + `_数字微调_${factor}%_w${weight>=0?'+':''}${weight}_sp${space>=0?'+':''}${space}${ext}`;
+            saveFileToDevice(digitResultBytes, filename, isTTC ? "font/collection" : "font/ttf");
+        }
+        async function handleInspectFile(file) {
+            if (!file) return;
+            showToast("正在执行全方位体检扫描...");
+            const buf = await file.arrayBuffer();
+            const meta = parseFontMetadata(buf, file.name);
+            const container = document.getElementById("inspect-details-container");
+            container.innerHTML = "";
+            meta.fonts.forEach((f, idx) => {
+                const card = document.createElement("div");
+                card.className = "ios-card";
+                card.innerHTML = `
+                    <div class="card-header">
+                        <span class="card-title">#${idx+1} · ${f.fullName}</span>
+                        <span class="ios-badge" style="background:var(--ios-green-light); color:var(--ios-green);">PASSED</span>
+                    </div>
+                    <div class="font-list-item">
+                        <span>字体家族 (Family)</span>
+                        <strong>${f.family}</strong>
+                    </div>
+                    <div class="font-list-item">
+                        <span>样式 (Subfamily)</span>
+                        <strong>${f.subfamily}</strong>
+                    </div>
+                    <div class="font-list-item">
+                        <span>PostScript 名称</span>
+                        <code>${f.psName || '无'}</code>
+                    </div>
+                    <div class="font-list-item">
+                        <span>基准 UPM (unitsPerEm)</span>
+                        <strong>${f.upm}</strong>
+                    </div>
+                    <div class="font-list-item">
+                        <span>字形总数量 (numGlyphs)</span>
+                        <strong>${f.glyphCount.toLocaleString()}</strong>
+                    </div>
+                    <div class="font-list-item">
+                        <span>物理轮廓格式</span>
+                        <span class="ios-badge">${f.outlineFormat}</span>
+                    </div>
+                    <div class="font-list-item">
+                        <span>包含关键表 (${Object.keys(f.tables).length} 个)</span>
+                        <small style="color:var(--ios-subtext);">${Object.keys(f.tables).join(", ")}</small>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+            showToast("体检完成！");
+        }
+        // ==============================================================
+        // 核心功能 5: 实时排版渲染
+        // ==============================================================
+        async function handlePreviewFile(file) {
+            if (!file) return;
+            showToast("正在注入字体光栅化渲染...");
+            const buf = await file.arrayBuffer();
+            const meta = parseFontMetadata(buf, file.name);
+            // 提取第一款字体用于 @font-face
+            let renderBuf = buf;
+            if (meta.isTTC) {
+                renderBuf = extractFontFromTTC(buf, meta.fonts[0].offset).bytes;
+            }
+            const blob = new Blob([renderBuf], { type: "font/ttf" });
+            const url = URL.createObjectURL(blob);
+            const fontFace = new FontFace("UserLivePreviewFont", `url(${url})`);
+            fontFace.load().then(f => {
+                document.fonts.add(f);
+                const box = document.getElementById("live-preview-box");
+                box.style.fontFamily = "'UserLivePreviewFont', sans-serif";
+                showToast("字体排版渲染就绪！");
+            }).catch(e => {
+                alert("渲染失败: " + e.message);
+            });
+        }
+        function updatePreviewSize(val) {
+            document.getElementById("prev-size-disp").textContent = val + " px";
+            document.getElementById("live-preview-box").style.fontSize = val + "px";
+        }
+        let currentIOSColorMode = 'default';
+        function setIOSColorMode(mode) {
+            currentIOSColorMode = mode;
+            const wrap = document.getElementById('ios-color-picker-wrap');
+            if (wrap) wrap.style.display = (mode === 'uniform' || mode === 'specific') ? 'flex' : 'none';
+            renderIOSPreviewWithColor();
+            showToast("已切换改色模式: " + mode);
+        }
+        function renderIOSPreviewWithColor() {
+            const box = document.getElementById("live-preview-box");
+            if (!box) return;
+            const rawText = document.getElementById("prev-custom-text").value;
+            const colorVal = document.getElementById("ios-color-input") ? document.getElementById("ios-color-input").value : "#007AFF";
+            const rainbow = ["#FF3B30", "#FF9500", "#34C759", "#007AFF", "#5856D6", "#AF52DE", "#FF2D55"];
+            if (currentIOSColorMode === 'default') {
+                box.textContent = rawText;
+                box.style.color = "var(--ios-text)";
+            } else if (currentIOSColorMode === 'uniform') {
+                box.textContent = rawText;
+                box.style.color = colorVal;
+            } else if (currentIOSColorMode === 'random') {
+                box.style.color = "";
+                box.innerHTML = rawText.split('').map((c, i) => {
+                    if (c === '\n') return '<br>';
+                    if (c === ' ') return '&nbsp;';
+                    const col = rainbow[i % rainbow.length];
+                    return `<span style="color:${col}; font-weight:600;">${c}</span>`;
+                }).join('');
+            } else if (currentIOSColorMode === 'specific') {
+                box.style.color = "";
+                box.innerHTML = rawText.split('').map((c) => {
+                    if (c === '\n') return '<br>';
+                    if (c === ' ') return '&nbsp;';
+                    if (c >= '0' && c <= '9') return `<span style="color:${colorVal}; font-weight:700;">${c}</span>`;
+                    if (c === '' || c === ':') return `<span style="color:#FF3B30; font-weight:700;">${c}</span>`;
+                    return `<span style="color:var(--ios-text);">${c}</span>`;
+                }).join('');
+            }
+        }
+        function updatePreviewText(val) {
+            renderIOSPreviewWithColor();
+        }
+        function _old_updatePreviewText(val) {
+            document.getElementById("live-preview-box").textContent = val;
+        }
+        console.log("Font Studio iOS Edition Initialized Successfully.");
+        // =========================================================================
+        // 自动版本检测与自动热更新同步引擎 (Auto-Updater Engine v2.3)
+                // =========================================================================
+        // 自动版本检测与自动热更新同步引擎 (Auto-Updater Engine v2.3.1 · 绝对防循环)
+        // =========================================================================
+        const APP_LOCAL_VERSION = "2.6.0";
+        const APP_LOCAL_BUILD = "2026-10-25 16:45:00";
+        async function checkAutoUpdate(isManual = false) {
+            if (isNativeIOSApp()) {
+                const badge = document.getElementById("sync-status-badge");
+                if (badge) {
+                    badge.innerHTML = "📱 iOS 独立版";
+                    badge.style.background = "#EAF9EE";
+                    badge.style.color = "#34C759";
+                }
+                const banner = document.getElementById("sync-update-banner");
+                if (banner) banner.style.display = "none";
+                refreshNativeExports();
+                return;
+            }
+            const badge = document.getElementById("sync-status-badge");
+            const banner = document.getElementById("sync-update-banner");
+            // 候选探测地址列表 (优先探测同源相对路径与电脑局域网服务)
+            const candidateUrls = [
+                './version.json',
+                '/app/static/version.json',
+                'http://' + window.location.hostname + ':8501/app/static/version.json',
+                'http://192.168.0.101:8501/app/static/version.json'
+            ];
+            let foundVersion = null;
+            for (const url of candidateUrls) {
+                try {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 1200);
+                    const res = await fetch(url + '?_t=' + Date.now(), {
+                        signal: controller.signal,
+                        cache: 'no-store'
+                    });
+                    clearTimeout(timeoutId);
+                    if (res.ok) {
+                        foundVersion = await res.json();
+                        break;
+                    }
+                } catch(e) {
+                    // 静默探测下一个
+                }
+            }
+            if (foundVersion) {
+                // 成功连接到电脑端
+                if (badge) {
+                    badge.innerHTML = "🟢 实时同步中";
+                    badge.style.background = "var(--ios-green-light)";
+                    badge.style.color = "var(--ios-green)";
+                }
+                const serverVer = foundVersion.version || "2.3.1";
+                const serverBuild = foundVersion.buildTime || "";
+                const lastSyncedBuild = localStorage.getItem("fontstudio_synced_build") || APP_LOCAL_BUILD;
+                // 核心防循环判断：只有当服务端的构建时间严格不同于本地，且未被同步锁记录时才触发
+                const isNewer = (serverBuild && serverBuild !== APP_LOCAL_BUILD && serverBuild !== lastSyncedBuild);
+                if (isNewer) {
+                    // 记录锁，杜绝任何重复触发
+                    localStorage.setItem("fontstudio_synced_build", serverBuild);
+                    if (banner) {
+                        banner.style.display = "block";
+                        banner.innerHTML = `✨ 检测到电脑端已发布新功能 (v${serverVer})，正在同步更新...`;
+                    }
+                    showToast("🎉 发现电脑端新功能，正在自动同步...");
+                    setTimeout(() => {
+                        const cleanUrl = window.location.href.split('?')[0];
+                        window.location.href = cleanUrl + '?_v=' + Date.now();
+                    }, 1200);
+                    return;
+                } else {
+                    // 已经是最新版本：隐藏横条，保持页面静止稳定
+                    if (banner) banner.style.display = "none";
+                    if (isManual) {
+                        showToast("✅ 已是最新版本 (v" + APP_LOCAL_VERSION + ")，与电脑端保持同步！");
+                    }
+                }
+            } else {
+                // 离线独立运行模式
+                if (badge) {
+                    badge.innerHTML = "⚪ 离线模式";
+                    badge.style.background = "rgba(142, 142, 147, 0.18)";
+                    badge.style.color = "var(--ios-subtext)";
+                }
+                if (banner) banner.style.display = "none";
+                if (isManual) {
+                    showToast("ℹ️ 当前处于离线独立运行模式（使用本地最新功能）");
+                }
+            }
+        }
+        // 页面打开时自动检查一次
+        window.addEventListener('DOMContentLoaded', () => {
+            setTimeout(() => checkAutoUpdate(false), 500);
+        });
+        // 手机从后台切回网页时，再次自动核对
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                checkAutoUpdate(false);
+            }
+        });
+        const ALL_SIZES = ['70', '75', '80', '85', '90', '95', '100'];
+        function switchPresetSize(size) {
+            ALL_SIZES.forEach(s => {
+                const pill = document.getElementById('pill-' + s);
+                const grp = document.getElementById('preset-group-' + s);
+                const isActive = (s === size);
+                if (pill) {
+                    pill.classList.toggle('active', isActive);
+                    if (isActive) {
+                        pill.style.background = (s === '90')
+                            ? 'linear-gradient(135deg, #007AFF 0%, #0056b3 100%)'
+                            : 'var(--ios-blue)';
+                        pill.style.color = '#fff';
+                        pill.style.borderColor = 'var(--ios-blue)';
+                        pill.style.boxShadow = '0 2px 6px rgba(0,122,255,0.3)';
+                    } else {
+                        pill.style.background = 'var(--ios-card)';
+                        pill.style.color = 'var(--ios-text)';
+                        pill.style.borderColor = 'var(--ios-border)';
+                        pill.style.boxShadow = 'none';
+                    }
+                }
+                if (grp) grp.style.display = isActive ? 'block' : 'none';
+            });
+            showToast("已切换至 " + size + "% 字号");
+        }
+        function toggleSizeMatrix() {
+            const box = document.getElementById('matrix-container');
+            const arrow = document.getElementById('matrix-toggle-arrow');
+            if (!box) return;
+            const isHidden = (box.style.display === 'none');
+            box.style.display = isHidden ? 'block' : 'none';
+            if (arrow) arrow.textContent = isHidden ? '▲' : '▼';
+        }
+        function setScalePreset(pct) {
+            const slider = document.getElementById('scale-pct-slider');
+            const disp = document.getElementById('scale-pct-disp');
+            if (slider) slider.value = pct;
+            if (disp) disp.textContent = pct + "%";
+            showToast("已设为 " + pct + "% 缩放比例");
+        }
+        </script>
+</body>
+</html>

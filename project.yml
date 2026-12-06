@@ -1,0 +1,44 @@
+name: FontStudio
+options:
+  bundleIdPrefix: com.fontstudio
+  deploymentTarget:
+    iOS: "15.0"
+  xcodeVersion: "15.0"
+  generateEmptyDirectories: false
+
+settings:
+  base:
+    MARKETING_VERSION: "2.3.0"
+    CURRENT_PROJECT_VERSION: "230"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MACCATALYST: NO
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    INFOPLIST_FILE: FontStudioApp/Info.plist
+    PRODUCT_BUNDLE_IDENTIFIER: com.fontstudio.ios
+    PRODUCT_NAME: FontStudio
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+
+targets:
+  FontStudio:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: FontStudioApp
+        excludes:
+          - WebResources
+          - Info.plist
+      - path: FontStudioApp/WebResources
+        type: folder
+    settings:
+      base:
+        INFOPLIST_FILE: FontStudioApp/Info.plist
+        ENABLE_BITCODE: NO
+        ONLY_ACTIVE_ARCH: NO
+        ARCHS: arm64
+    scheme:
+      testTargets: []
+      gatherCoverageData: false
