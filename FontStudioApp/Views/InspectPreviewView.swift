@@ -59,7 +59,9 @@ struct InspectPreviewView: View {
                         previewSection
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 100)
             }
             .background(Color(UIColor.systemGroupedBackground))
             .navigationTitle("体检与实时预览")

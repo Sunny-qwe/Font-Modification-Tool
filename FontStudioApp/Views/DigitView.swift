@@ -156,7 +156,9 @@ struct DigitView: View {
                         }
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 100)
             }
             .background(Color(UIColor.systemGroupedBackground))
             .navigationTitle("数字深度微调")

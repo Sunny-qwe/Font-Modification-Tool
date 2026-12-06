@@ -7,7 +7,7 @@
 **专为 iOS 15 ~ iOS 26 打造的纯本地离线 TrueType / OpenType（TTF & TTC）物理几何微调与容器转换 App**
 
 [![Build iOS IPA](https://github.com/Sunny-qwe/Font-Modification-Tool/actions/workflows/build-ipa.yml/badge.svg)](https://github.com/Sunny-qwe/Font-Modification-Tool/actions/workflows/build-ipa.yml)
-![Version](https://img.shields.io/badge/Version-v3.0.0-007AFF?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v3.1.0-007AFF?style=flat-square)
 ![UI](https://img.shields.io/badge/UI-100%25%20原生%20SwiftUI%20%2B%20CoreText-007AFF?style=flat-square&logo=swift&logoColor=white)
 ![Platform](https://img.shields.io/badge/iOS-15.0%2B%20%7C%20arm64-1C1C1E?style=flat-square&logo=apple&logoColor=white)
 ![Offline](https://img.shields.io/badge/Engine-100%25%20本地离线-34C759?style=flat-square)
@@ -51,7 +51,7 @@
 
 ## 🔬 实测定量精度（与桌面 Python `fontTools` 引擎对齐）
 
-v3.0.0 内置纯 JS `TrueTypeEngine` 已在真实苹果系统字体上与桌面 Python `fontTools` 逐字形回归验证：
+v3.1.0 内置纯 JS `TrueTypeEngine` 已在真实苹果系统字体上与桌面 Python `fontTools` 逐字形回归验证：
 
 | 测试用例 | 字形规模 | 最大坐标偏差 | 输出体积 | 耗时 |
 | :--- | :---: | :---: | :---: | :---: |
@@ -86,7 +86,7 @@ v3.0.0 内置纯 JS `TrueTypeEngine` 已在真实苹果系统字体上与桌面 
 ### 第一步：下载编译好的 `.ipa`
 1. 打开本仓库顶部的 **[Actions](https://github.com/Sunny-qwe/Font-Modification-Tool/actions)** 页面；
 2. 点击最新一次状态为绿色的 **Build FontStudio iOS IPA** 构建记录；
-3. 滑动到页面底部的 **Artifacts** 区域，点击 **`FontStudio-v3.0.0-iOS-IPA`** 下载并解压，即可获得 **`FontStudio-v3.0.0-iOS.ipa`**（仅约 3.6 MB）。
+3. 滑动到页面底部的 **Artifacts** 区域，点击 **`FontStudio-v3.1.0-iOS-IPA`** 下载并解压，即可获得 **`FontStudio-v3.1.0-iOS.ipa`**（仅约 3.6 MB）。
 
 ### 第二步：安装到 iPhone（任选一种）
 - **巨魔商店（TrollStore · 强烈推荐）**：将 `.ipa` 直接分享到 TrollStore 安装，永久有效不掉签。
@@ -122,7 +122,7 @@ FontStudio_iOS_IPA/
 │   ├── Engine/
 │   │   └── tt_engine.js               # 与 Python fontTools 0 误差对齐的核心引擎
 │   ├── PreviewImages/                 # 3 张高清字号对比参考图
-│   ├── Assets.xcassets/               # 1024×1024 深蓝琉璃贝塞尔 App 图标
+│   ├── Assets.xcassets/               # 1024×1024 浅色琉璃贝塞尔 App 图标
 │   └── Info.plist                     # 文件共享、文档打开与权限配置
 ├── project.yml                        # XcodeGen 工程描述文件（iOS 15.0+）
 └── iOS打包与自签安装指南.md            # 详细云打包与自签教程
@@ -142,6 +142,6 @@ open FontStudio.xcodeproj
 
 <div align="center">
 
-Made with ❤️ for iOS Typography Enthusiasts · **Font Studio v3.0.0**
+Made with ❤️ for iOS Typography Enthusiasts · **Font Studio v3.1.0**
 
 </div>

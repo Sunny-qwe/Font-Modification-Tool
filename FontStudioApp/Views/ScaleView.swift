@@ -206,7 +206,9 @@ struct ScaleView: View {
                         }
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 100)
             }
             .background(Color(UIColor.systemGroupedBackground))
             .navigationTitle("轮廓物理缩放")

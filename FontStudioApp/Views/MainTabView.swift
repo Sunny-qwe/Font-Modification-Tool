@@ -1,41 +1,59 @@
 import SwiftUI
 
+private struct FloatingTabDescriptor: Identifiable {
+    let id: Int
+    let title: String
+    let icon: String
+    let activeIcon: String
+}
+
 struct MainTabView: View {
     @EnvironmentObject var store: FontStudioStore
     @State private var selectedTab: Int = 0
+    @Namespace private var tabNamespace
+
+    private let tabs: [FloatingTabDescriptor] = [
+        FloatingTabDescriptor(id: 0, title: "容器", icon: "arrow.triangle.2.circlepath", activeIcon: "arrow.triangle.2.circlepath"),
+        FloatingTabDescriptor(id: 1, title: "缩放", icon: "textformat.size", activeIcon: "textformat.size"),
+        FloatingTabDescriptor(id: 2, title: "数字", icon: "number.circle", activeIcon: "number.circle.fill"),
+        FloatingTabDescriptor(id: 3, title: "修符", icon: "pencil.and.outline", activeIcon: "pencil.and.outline"),
+        FloatingTabDescriptor(id: 4, title: "体检", icon: "checkmark.shield", activeIcon: "checkmark.shield.fill")
+    ]
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            ConvertSplitView()
-                .tabItem {
-                    Label("容器", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .tag(0)
+        ZStack(alignment: .bottom) {
+            // Keep all 5 tabs alive in memory so user input & files persist across tab switches
+            ZStack {
+                ConvertSplitView()
+                    .opacity(selectedTab == 0 ? 1 : 0)
+                    .allowsHitTesting(selectedTab == 0)
+                    .zIndex(selectedTab == 0 ? 1 : 0)
 
-            ScaleView()
-                .tabItem {
-                    Label("缩放", systemImage: "textformat.size")
-                }
-                .tag(1)
+                ScaleView()
+                    .opacity(selectedTab == 1 ? 1 : 0)
+                    .allowsHitTesting(selectedTab == 1)
+                    .zIndex(selectedTab == 1 ? 1 : 0)
 
-            DigitView()
-                .tabItem {
-                    Label("数字", systemImage: "number.circle")
-                }
-                .tag(2)
+                DigitView()
+                    .opacity(selectedTab == 2 ? 1 : 0)
+                    .allowsHitTesting(selectedTab == 2)
+                    .zIndex(selectedTab == 2 ? 1 : 0)
 
-            GlyphStudioView()
-                .tabItem {
-                    Label("修符", systemImage: "pencil.and.outline")
-                }
-                .tag(3)
+                GlyphStudioView()
+                    .opacity(selectedTab == 3 ? 1 : 0)
+                    .allowsHitTesting(selectedTab == 3)
+                    .zIndex(selectedTab == 3 ? 1 : 0)
 
-            InspectPreviewView()
-                .tabItem {
-                    Label("体检", systemImage: "checkmark.shield")
-                }
-                .tag(4)
+                InspectPreviewView()
+                    .opacity(selectedTab == 4 ? 1 : 0)
+                    .allowsHitTesting(selectedTab == 4)
+                    .zIndex(selectedTab == 4 ? 1 : 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            floatingCapsuleTabBar
         }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .sheet(item: $store.activeShareItem) { item in
             ShareSheet(items: [item.url])
         }
@@ -48,6 +66,87 @@ struct MainTabView: View {
                 .environmentObject(store)
         }
     }
+
+    private var floatingCapsuleTabBar: some View {
+        HStack(spacing: 2) {
+            ForEach(tabs) { tab in
+                let isSelected = (selectedTab == tab.id)
+                Button {
+                    if selectedTab != tab.id {
+                        Haptics.light()
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                            selectedTab = tab.id
+                        }
+                    }
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: isSelected ? tab.activeIcon : tab.icon)
+                            .font(.system(size: 19, weight: isSelected ? .semibold : .medium))
+                            .frame(height: 22)
+                        Text(tab.title)
+                            .font(.system(size: 10.5, weight: isSelected ? .bold : .semibold))
+                    }
+                    .foregroundColor(isSelected ? .accentColor : Color.primary.opacity(0.68))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(
+                        ZStack {
+                            if isSelected {
+                                Capsule(style: .continuous)
+                                    .fill(Color.primary.opacity(0.065))
+                                    .matchedGeometryEffect(id: "floatingActiveTabPill", in: tabNamespace)
+                            }
+                        }
+                    )
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(5)
+        .background(
+            Capsule(style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    Capsule(style: .continuous)
+                        .fill(Color(UIColor.secondarySystemGroupedBackground).opacity(0.75))
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.6)
+                )
+                .shadow(color: Color.black.opacity(0.10), radius: 18, x: 0, y: 6)
+        )
+        .padding(.horizontal, 16)
+        .padding(.bottom, 6)
+    }
+}
+
+struct CircularToolbarButton: View {
+    let systemImage: String
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            Haptics.light()
+            action()
+        } label: {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(.primary)
+                .frame(width: 36, height: 36)
+                .background(
+                    Circle()
+                        .fill(Color(UIColor.secondarySystemGroupedBackground))
+                        .overlay(
+                            Circle()
+                                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.6)
+                        )
+                        .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 2)
+                )
+        }
+        .buttonStyle(.plain)
+    }
 }
 
 struct StudioToolbarModifier: ViewModifier {
@@ -56,19 +155,14 @@ struct StudioToolbarModifier: ViewModifier {
     func body(content: Content) -> some View {
         content.toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
-                Button {
-                    Haptics.light()
-                    store.showReportsSheet = true
-                } label: {
-                    Image(systemName: "clock.arrow.circlepath")
-                }
-
-                Button {
-                    Haptics.light()
-                    store.refreshExports()
-                    store.showSettingsSheet = true
-                } label: {
-                    Image(systemName: "gearshape")
+                HStack(spacing: 8) {
+                    CircularToolbarButton(systemImage: "clock.arrow.circlepath") {
+                        store.showReportsSheet = true
+                    }
+                    CircularToolbarButton(systemImage: "gearshape") {
+                        store.refreshExports()
+                        store.showSettingsSheet = true
+                    }
                 }
             }
         }

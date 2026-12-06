@@ -62,7 +62,9 @@ struct ConvertSplitView: View {
                         convertSection
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 100)
             }
             .background(Color(UIColor.systemGroupedBackground))
             .navigationTitle("字体容器工作台")

@@ -177,7 +177,7 @@ final class FontStudioStore: ObservableObject {
         let iso = ISO8601DateFormatter().string(from: Date())
         let payload = ReportWrapper(
             software: "Font Studio Native iOS",
-            version: "3.0.0",
+            version: "3.1.0",
             exported_at: iso,
             total_tasks: history.count,
             tasks: history
@@ -192,7 +192,7 @@ final class FontStudioStore: ObservableObject {
     func exportReportTXT() {
         var lines: [String] = []
         lines.append(String(repeating: "=", count: 72))
-        lines.append("          FONT STUDIO v3.0.0 NATIVE iOS 字体处理技术报告")
+        lines.append("          FONT STUDIO v3.1.0 NATIVE iOS 字体处理技术报告")
         lines.append(String(repeating: "=", count: 72))
         lines.append("生成时间: \(DateFormatter.localizedString(from: Date(), dateStyle: .medium, timeStyle: .medium))")
         lines.append("任务总数: \(history.count)")
