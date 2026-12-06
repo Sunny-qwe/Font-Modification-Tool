@@ -60,7 +60,7 @@ final class FontStudioWebViewController: UIViewController, WKScriptMessageHandle
 
         let initScriptSource = """
         window.FONTSTUDIO_IOS_APP = true;
-        window.FONTSTUDIO_APP_VERSION = "2.3.0";
+        window.FONTSTUDIO_APP_VERSION = "2.4.0";
         """
         let userScript = WKUserScript(source: initScriptSource, injectionTime: .atDocumentStart, forMainFrameOnly: true)
         contentController.addUserScript(userScript)

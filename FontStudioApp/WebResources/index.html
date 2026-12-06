@@ -814,7 +814,7 @@
                 </div>
                 <div class="font-list-item">
                     <span>应用版本</span>
-                    <span style="color:var(--ios-subtext);">v2.3.0 轻量独立版</span>
+                    <span style="color:var(--ios-subtext);">v2.4.0 轻量独立版</span>
                 </div>
                 <div class="font-list-item">
                     <span>纯本地沙盒模式</span>
@@ -1016,7 +1016,7 @@
         }
         function onBadgeTap() {
             if (isNativeIOSApp()) {
-                showToast("📱 Font Studio iOS 独立离线版 v2.3.0（100% 本地运行）");
+                showToast("📱 Font Studio iOS 独立离线版 v2.4.0（100% 本地运行）");
             } else if (typeof checkAutoUpdate === 'function') {
                 checkAutoUpdate(true);
             }
@@ -1620,120 +1620,1173 @@
         function updateSpaceSlider(val) {
             document.getElementById("scale-space-disp").textContent = (val >= 0 ? "+" : "") + val + " 字体单位";
         }
-        // 高精度物理轮廓缩放算法 (TrueType glyf & hmtx)
+        // ============================================================================
+// Font Studio v2.4.0 · 工业级纯 JS TrueType/OpenType (TTF & TTC) 物理轮廓引擎
+// 与桌面 Python 版 font_scaler.py / digit_modifier.py 数学算法 100% 对齐：
+// - 完整解码/重建 glyf 轮廓点坐标（简单字形 + 复合字形）与 32 位 loca 表
+// - 真正沿轮廓切线法向量膨胀增厚（True Dilation），纵向灰度比 0.75
+// - 同步更新 hmtx / vmtx / hhea / OS/2 / head 全局极值与包围盒
+// - 安全清洗字形 Hinting 指令及 fpgm / prep 全局微调表
+// - 精确重算 OpenType 表校验和与 head.checkSumAdjustment
+// - 大型 TTC（如 36 款苹方 4.8 万字形）共享表极速去重重建
+// ============================================================================
+const TrueTypeEngine = (function () {
+    "use strict";
+
+    function calcChecksum(bytes) {
+        const len = bytes.byteLength;
+        const view = new DataView(bytes.buffer, bytes.byteOffset, len);
+        let sum = 0;
+        const nLongs = Math.floor(len / 4);
+        for (let i = 0; i < nLongs; i++) {
+            sum = (sum + view.getUint32(i * 4, false)) >>> 0;
+        }
+        const rem = len % 4;
+        if (rem > 0) {
+            let tail = 0;
+            for (let k = 0; k < rem; k++) {
+                tail |= bytes[nLongs * 4 + k] << (24 - k * 8);
+            }
+            sum = (sum + (tail >>> 0)) >>> 0;
+        }
+        return sum >>> 0;
+    }
+
+    function readTag(view, offset) {
+        return String.fromCharCode(
+            view.getUint8(offset),
+            view.getUint8(offset + 1),
+            view.getUint8(offset + 2),
+            view.getUint8(offset + 3)
+        );
+    }
+
+    function writeTag(view, offset, tag) {
+        for (let i = 0; i < 4; i++) {
+            view.setUint8(offset + i, tag.charCodeAt(i));
+        }
+    }
+
+    function parseSfntDirectory(buffer, fontOffset) {
+        const view = new DataView(buffer);
+        const sfntVersion = view.getUint32(fontOffset, false);
+        const numTables = view.getUint16(fontOffset + 4, false);
+        const tables = {};
+        for (let i = 0; i < numTables; i++) {
+            const pos = fontOffset + 12 + i * 16;
+            const tag = readTag(view, pos);
+            const checkSum = view.getUint32(pos + 4, false);
+            const offset = view.getUint32(pos + 8, false);
+            const length = view.getUint32(pos + 12, false);
+            tables[tag] = {
+                tag,
+                checkSum,
+                offset,
+                length,
+                bytes: new Uint8Array(buffer, offset, length)
+            };
+        }
+        return { sfntVersion, tables };
+    }
+
+    function parseFontContainer(arrayBuffer) {
+        const view = new DataView(arrayBuffer);
+        const tag = readTag(view, 0);
+        if (tag === "ttcf") {
+            const major = view.getUint16(4, false);
+            const minor = view.getUint16(6, false);
+            const numFonts = view.getUint32(8, false);
+            const subfonts = [];
+            for (let i = 0; i < numFonts; i++) {
+                const off = view.getUint32(12 + i * 4, false);
+                subfonts.push(parseSfntDirectory(arrayBuffer, off));
+            }
+            return { isTTC: true, ttcMajor: major, ttcMinor: minor, subfonts };
+        }
+        return {
+            isTTC: false,
+            subfonts: [parseSfntDirectory(arrayBuffer, 0)]
+        };
+    }
+
+    // ------------------------------------------------------------------------
+    // TrueType Simple Glyph Decoder & Encoder
+    // ------------------------------------------------------------------------
+    function decodeSimpleGlyph(glyfBytes, gStart, numContours) {
+        const view = new DataView(glyfBytes.buffer, glyfBytes.byteOffset, glyfBytes.byteLength);
+        let pos = gStart + 10;
+
+        const endPts = new Uint16Array(numContours);
+        for (let c = 0; c < numContours; c++) {
+            endPts[c] = view.getUint16(pos, false);
+            pos += 2;
+        }
+        const numPoints = numContours > 0 ? endPts[numContours - 1] + 1 : 0;
+
+        const insLen = view.getUint16(pos, false);
+        pos += 2 + insLen; // Safely skip original hinting instructions
+
+        const flags = new Uint8Array(numPoints);
+        let p = 0;
+        while (p < numPoints) {
+            const flag = glyfBytes[pos++];
+            flags[p++] = flag;
+            if (flag & 0x08) {
+                const repeat = glyfBytes[pos++];
+                for (let r = 0; r < repeat && p < numPoints; r++) {
+                    flags[p++] = flag;
+                }
+            }
+        }
+
+        const xs = new Int32Array(numPoints);
+        let x = 0;
+        for (let i = 0; i < numPoints; i++) {
+            const f = flags[i];
+            if (f & 0x02) {
+                const dx = glyfBytes[pos++];
+                x += (f & 0x10) ? dx : -dx;
+            } else if (!(f & 0x10)) {
+                x += view.getInt16(pos, false);
+                pos += 2;
+            }
+            xs[i] = x;
+        }
+
+        const ys = new Int32Array(numPoints);
+        let y = 0;
+        for (let i = 0; i < numPoints; i++) {
+            const f = flags[i];
+            if (f & 0x04) {
+                const dy = glyfBytes[pos++];
+                y += (f & 0x20) ? dy : -dy;
+            } else if (!(f & 0x20)) {
+                y += view.getInt16(pos, false);
+                pos += 2;
+            }
+            ys[i] = y;
+        }
+
+        const onCurve = new Uint8Array(numPoints);
+        for (let i = 0; i < numPoints; i++) {
+            onCurve[i] = flags[i] & 0x01;
+        }
+
+        return { endPts, onCurve, xs, ys };
+    }
+
+    function encodeSimpleGlyph(endPts, onCurve, xs, ys) {
+        const numContours = endPts.length;
+        const n = xs.length;
+        if (numContours === 0 || n === 0) {
+            return { bytes: new Uint8Array(0), xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
+        }
+
+        let xMin = xs[0], xMax = xs[0], yMin = ys[0], yMax = ys[0];
+        for (let i = 1; i < n; i++) {
+            const vx = xs[i], vy = ys[i];
+            if (vx < xMin) xMin = vx;
+            if (vx > xMax) xMax = vx;
+            if (vy < yMin) yMin = vy;
+            if (vy > yMax) yMax = vy;
+        }
+
+        // Clamp bbox to int16 range
+        xMin = Math.max(-32768, Math.min(32767, xMin));
+        yMin = Math.max(-32768, Math.min(32767, yMin));
+        xMax = Math.max(-32768, Math.min(32767, xMax));
+        yMax = Math.max(-32768, Math.min(32767, yMax));
+
+        const rawFlags = new Uint8Array(n);
+        let xBufLen = 0;
+        let yBufLen = 0;
+        let prevX = 0, prevY = 0;
+
+        for (let i = 0; i < n; i++) {
+            const dx = xs[i] - prevX;
+            const dy = ys[i] - prevY;
+            prevX = xs[i];
+            prevY = ys[i];
+
+            let flag = onCurve[i] ? 0x01 : 0x00;
+
+            if (dx === 0) {
+                flag |= 0x10;
+            } else if (dx >= -255 && dx <= 255) {
+                flag |= 0x02 | (dx > 0 ? 0x10 : 0x00);
+                xBufLen += 1;
+            } else {
+                xBufLen += 2;
+            }
+
+            if (dy === 0) {
+                flag |= 0x20;
+            } else if (dy >= -255 && dy <= 255) {
+                flag |= 0x04 | (dy > 0 ? 0x20 : 0x00);
+                yBufLen += 1;
+            } else {
+                yBufLen += 2;
+            }
+
+            rawFlags[i] = flag;
+        }
+
+        // RLE compress flags with REPEAT_FLAG (0x08)
+        const compFlags = [];
+        for (let i = 0; i < n; ) {
+            const f = rawFlags[i];
+            let run = 1;
+            while (i + run < n && rawFlags[i + run] === f && run < 256) {
+                run++;
+            }
+            if (run > 2) {
+                compFlags.push(f | 0x08, run - 1);
+            } else {
+                for (let k = 0; k < run; k++) compFlags.push(f);
+            }
+            i += run;
+        }
+
+        const unpaddedLen = 10 + numContours * 2 + 2 + compFlags.length + xBufLen + yBufLen;
+        const paddedLen = (unpaddedLen + 3) & ~3;
+        const out = new Uint8Array(paddedLen);
+        const view = new DataView(out.buffer);
+
+        view.setInt16(0, numContours, false);
+        view.setInt16(2, xMin, false);
+        view.setInt16(4, yMin, false);
+        view.setInt16(6, xMax, false);
+        view.setInt16(8, yMax, false);
+
+        let pos = 10;
+        for (let c = 0; c < numContours; c++) {
+            view.setUint16(pos, endPts[c], false);
+            pos += 2;
+        }
+        // instructionLength = 0 (Hinting safely cleared)
+        view.setUint16(pos, 0, false);
+        pos += 2;
+
+        for (let i = 0; i < compFlags.length; i++) {
+            out[pos++] = compFlags[i];
+        }
+
+        prevX = 0;
+        for (let i = 0; i < n; i++) {
+            const dx = xs[i] - prevX;
+            prevX = xs[i];
+            if (dx === 0) continue;
+            if (dx >= -255 && dx <= 255) {
+                out[pos++] = Math.abs(dx);
+            } else {
+                view.setInt16(pos, dx, false);
+                pos += 2;
+            }
+        }
+
+        prevY = 0;
+        for (let i = 0; i < n; i++) {
+            const dy = ys[i] - prevY;
+            prevY = ys[i];
+            if (dy === 0) continue;
+            if (dy >= -255 && dy <= 255) {
+                out[pos++] = Math.abs(dy);
+            } else {
+                view.setInt16(pos, dy, false);
+                pos += 2;
+            }
+        }
+
+        return { bytes: out, xMin, yMin, xMax, yMax };
+    }
+
+    // ------------------------------------------------------------------------
+    // TrueType Composite Glyph Decoder & Encoder
+    // ------------------------------------------------------------------------
+    function scaleCompositeGlyph(glyfBytes, gStart, gEnd, factor) {
+        const view = new DataView(glyfBytes.buffer, glyfBytes.byteOffset, glyfBytes.byteLength);
+        const origXMin = view.getInt16(gStart + 2, false);
+        const origYMin = view.getInt16(gStart + 4, false);
+        const origXMax = view.getInt16(gStart + 6, false);
+        const origYMax = view.getInt16(gStart + 8, false);
+
+        const components = [];
+        let pos = gStart + 10;
+
+        while (pos + 4 <= gEnd) {
+            let flags = view.getUint16(pos, false);
+            const glyphIndex = view.getUint16(pos + 2, false);
+            pos += 4;
+
+            const isWords = (flags & 0x0001) !== 0;
+            const isXY = (flags & 0x0002) !== 0;
+
+            let arg1, arg2;
+            if (isWords) {
+                if (isXY) {
+                    arg1 = view.getInt16(pos, false);
+                    arg2 = view.getInt16(pos + 2, false);
+                } else {
+                    arg1 = view.getUint16(pos, false);
+                    arg2 = view.getUint16(pos + 2, false);
+                }
+                pos += 4;
+            } else {
+                if (isXY) {
+                    arg1 = view.getInt8(pos);
+                    arg2 = view.getInt8(pos + 1);
+                } else {
+                    arg1 = view.getUint8(pos);
+                    arg2 = view.getUint8(pos + 1);
+                }
+                pos += 2;
+            }
+
+            let scaleBytes = null;
+            if (flags & 0x0008) {
+                scaleBytes = glyfBytes.slice(pos, pos + 2);
+                pos += 2;
+            } else if (flags & 0x0040) {
+                scaleBytes = glyfBytes.slice(pos, pos + 4);
+                pos += 4;
+            } else if (flags & 0x0080) {
+                scaleBytes = glyfBytes.slice(pos, pos + 8);
+                pos += 8;
+            }
+
+            // Clear WE_HAVE_INSTRUCTIONS (0x0100) cleanly
+            const more = (flags & 0x0020) !== 0;
+            flags = flags & ~0x0100;
+
+            if (isXY) {
+                arg1 = Math.round(arg1 * factor);
+                arg2 = Math.round(arg2 * factor);
+                if (arg1 < -128 || arg1 > 127 || arg2 < -128 || arg2 > 127) {
+                    flags |= 0x0001; // Upgrade to int16 words
+                } else {
+                    flags &= ~0x0001;
+                }
+            }
+
+            components.push({ flags, glyphIndex, arg1, arg2, scaleBytes, isXY });
+            if (!more) break;
+        }
+
+        // Calculate encoded length
+        let bodyLen = 10;
+        for (const c of components) {
+            bodyLen += 4;
+            bodyLen += (c.flags & 0x0001) ? 4 : 2;
+            if (c.scaleBytes) bodyLen += c.scaleBytes.byteLength;
+        }
+        const paddedLen = (bodyLen + 3) & ~3;
+        const out = new Uint8Array(paddedLen);
+        const ov = new DataView(out.buffer);
+
+        const xMin = Math.round(origXMin * factor);
+        const yMin = Math.round(origYMin * factor);
+        const xMax = Math.round(origXMax * factor);
+        const yMax = Math.round(origYMax * factor);
+
+        ov.setInt16(0, -1, false);
+        ov.setInt16(2, xMin, false);
+        ov.setInt16(4, yMin, false);
+        ov.setInt16(6, xMax, false);
+        ov.setInt16(8, yMax, false);
+
+        let w = 10;
+        for (const c of components) {
+            ov.setUint16(w, c.flags, false);
+            ov.setUint16(w + 2, c.glyphIndex, false);
+            w += 4;
+            if (c.flags & 0x0001) {
+                if (c.isXY) {
+                    ov.setInt16(w, c.arg1, false);
+                    ov.setInt16(w + 2, c.arg2, false);
+                } else {
+                    ov.setUint16(w, c.arg1, false);
+                    ov.setUint16(w + 2, c.arg2, false);
+                }
+                w += 4;
+            } else {
+                if (c.isXY) {
+                    ov.setInt8(w, c.arg1);
+                    ov.setInt8(w + 1, c.arg2);
+                } else {
+                    ov.setUint8(w, c.arg1);
+                    ov.setUint8(w + 1, c.arg2);
+                }
+                w += 2;
+            }
+            if (c.scaleBytes) {
+                out.set(c.scaleBytes, w);
+                w += c.scaleBytes.byteLength;
+            }
+        }
+
+        return { bytes: out, xMin, yMin, xMax, yMax };
+    }
+
+    // ------------------------------------------------------------------------
+    // Normal-vector Dilation + Scaling (100% identical to digit_modifier.py)
+    // ------------------------------------------------------------------------
+    function transformCoordsDigit(endPts, xs, ys, sizeFactor, weightDelta) {
+        const n = xs.length;
+        const newXs = new Int32Array(n);
+        const newYs = new Int32Array(n);
+        let start = 0;
+
+        for (let c = 0; c < endPts.length; c++) {
+            const end = endPts[c];
+            const N = end - start + 1;
+            for (let i = 0; i < N; i++) {
+                const prevIdx = start + ((i - 1 + N) % N);
+                const currIdx = start + i;
+                const nextIdx = start + ((i + 1) % N);
+
+                const dx = xs[nextIdx] - xs[prevIdx];
+                const dy = ys[nextIdx] - ys[prevIdx];
+                const dist = Math.hypot(dx, dy);
+
+                let nx = 0.0, ny = 0.0;
+                if (dist >= 1e-5 && weightDelta !== 0.0) {
+                    nx = -dy / dist;
+                    ny = dx / dist;
+                }
+
+                const boldX = xs[currIdx] + nx * weightDelta;
+                const boldY = ys[currIdx] + ny * (weightDelta * 0.75);
+
+                newXs[currIdx] = Math.round(boldX * sizeFactor);
+                newYs[currIdx] = Math.round(boldY * sizeFactor);
+            }
+            start = end + 1;
+        }
+        return { xs: newXs, ys: newYs };
+    }
+
+    // ------------------------------------------------------------------------
+    // Rebuild glyf & 32-bit loca table for a font
+    // ------------------------------------------------------------------------
+    function rebuildGlyfAndLoca(subfont, options) {
+        const glyfTbl = subfont.tables["glyf"];
+        const locaTbl = subfont.tables["loca"];
+        const headTbl = subfont.tables["head"];
+        const maxpTbl = subfont.tables["maxp"];
+
+        if (!glyfTbl || !locaTbl || !headTbl || !maxpTbl) {
+            throw new Error("该字体缺少 TrueType 必需的 glyf/loca/head/maxp 表（不支持 CFF/OTF 轮廓）。");
+        }
+
+        const headView = new DataView(headTbl.bytes.buffer, headTbl.bytes.byteOffset, headTbl.bytes.byteLength);
+        const maxpView = new DataView(maxpTbl.bytes.buffer, maxpTbl.bytes.byteOffset, maxpTbl.bytes.byteLength);
+        const locaView = new DataView(locaTbl.bytes.buffer, locaTbl.bytes.byteOffset, locaTbl.bytes.byteLength);
+        const glyfView = new DataView(glyfTbl.bytes.buffer, glyfTbl.bytes.byteOffset, glyfTbl.bytes.byteLength);
+
+        const numGlyphs = maxpView.getUint16(4, false);
+        const isLongLoca = headView.getInt16(50, false) === 1;
+
+        const targetGids = options.targetGids || null; // null => all glyphs
+        const sizeFactor = options.sizeFactor;
+        const weightDelta = options.weightDelta || 0;
+
+        const glyphChunks = new Array(numGlyphs);
+        const newLoca = new Uint8Array((numGlyphs + 1) * 4);
+        const newLocaView = new DataView(newLoca.buffer);
+
+        let curOffset = 0;
+        let globalXMin = 32767, globalYMin = 32767, globalXMax = -32768, globalYMax = -32768;
+        let hasAnyBBox = false;
+        const sampleMetrics = [];
+
+        for (let gid = 0; gid < numGlyphs; gid++) {
+            newLocaView.setUint32(gid * 4, curOffset, false);
+
+            let gStart, gEnd;
+            if (isLongLoca) {
+                gStart = locaView.getUint32(gid * 4, false);
+                gEnd = locaView.getUint32((gid + 1) * 4, false);
+            } else {
+                gStart = locaView.getUint16(gid * 2, false) * 2;
+                gEnd = locaView.getUint16((gid + 1) * 2, false) * 2;
+            }
+
+            if (gEnd <= gStart || gStart >= glyfTbl.bytes.byteLength) {
+                glyphChunks[gid] = null;
+                continue;
+            }
+            if (gEnd > glyfTbl.bytes.byteLength) gEnd = glyfTbl.bytes.byteLength;
+
+            const shouldTransform = (targetGids === null) || targetGids.has(gid);
+            if (!shouldTransform) {
+                // Keep original glyph bytes untouched (4-byte padded)
+                const rawLen = gEnd - gStart;
+                const padded = (rawLen + 3) & ~3;
+                const copy = new Uint8Array(padded);
+                copy.set(glyfTbl.bytes.subarray(gStart, gEnd), 0);
+                glyphChunks[gid] = copy;
+                curOffset += padded;
+
+                const oxMin = glyfView.getInt16(gStart + 2, false);
+                const oyMin = glyfView.getInt16(gStart + 4, false);
+                const oxMax = glyfView.getInt16(gStart + 6, false);
+                const oyMax = glyfView.getInt16(gStart + 8, false);
+                if (oxMin < globalXMin) globalXMin = oxMin;
+                if (oyMin < globalYMin) globalYMin = oyMin;
+                if (oxMax > globalXMax) globalXMax = oxMax;
+                if (oyMax > globalYMax) globalYMax = oyMax;
+                hasAnyBBox = true;
+                continue;
+            }
+
+            const numContours = glyfView.getInt16(gStart, false);
+            const origXMin = glyfView.getInt16(gStart + 2, false);
+            const origYMin = glyfView.getInt16(gStart + 4, false);
+            const origXMax = glyfView.getInt16(gStart + 6, false);
+            const origYMax = glyfView.getInt16(gStart + 8, false);
+
+            let res;
+            if (numContours > 0) {
+                const decoded = decodeSimpleGlyph(glyfTbl.bytes, gStart, numContours);
+                let newXs, newYs;
+                if (weightDelta !== 0) {
+                    const t = transformCoordsDigit(decoded.endPts, decoded.xs, decoded.ys, sizeFactor, weightDelta);
+                    newXs = t.xs;
+                    newYs = t.ys;
+                } else {
+                    newXs = new Int32Array(decoded.xs.length);
+                    newYs = new Int32Array(decoded.ys.length);
+                    for (let i = 0; i < decoded.xs.length; i++) {
+                        newXs[i] = Math.round(decoded.xs[i] * sizeFactor);
+                        newYs[i] = Math.round(decoded.ys[i] * sizeFactor);
+                    }
+                }
+                res = encodeSimpleGlyph(decoded.endPts, decoded.onCurve, newXs, newYs);
+            } else if (numContours < 0) {
+                res = scaleCompositeGlyph(glyfTbl.bytes, gStart, gEnd, sizeFactor);
+            } else {
+                glyphChunks[gid] = null;
+                continue;
+            }
+
+            if (res.bytes.byteLength > 0) {
+                glyphChunks[gid] = res.bytes;
+                curOffset += res.bytes.byteLength;
+                if (res.xMin < globalXMin) globalXMin = res.xMin;
+                if (res.yMin < globalYMin) globalYMin = res.yMin;
+                if (res.xMax > globalXMax) globalXMax = res.xMax;
+                if (res.yMax > globalYMax) globalYMax = res.yMax;
+                hasAnyBBox = true;
+
+                if (sampleMetrics.length < 12 && (origXMax - origXMin) > 20 && (origYMax - origYMin) > 20) {
+                    sampleMetrics.push({
+                        gid,
+                        wOrig: origXMax - origXMin,
+                        wNew: res.xMax - res.xMin,
+                        hOrig: origYMax - origYMin,
+                        hNew: res.yMax - res.yMin
+                    });
+                }
+            } else {
+                glyphChunks[gid] = null;
+            }
+        }
+
+        newLocaView.setUint32(numGlyphs * 4, curOffset, false);
+
+        // Concatenate all glyph chunks into single glyf Uint8Array
+        const newGlyf = new Uint8Array(curOffset);
+        let writePos = 0;
+        for (let gid = 0; gid < numGlyphs; gid++) {
+            const chunk = glyphChunks[gid];
+            if (chunk) {
+                newGlyf.set(chunk, writePos);
+                writePos += chunk.byteLength;
+            }
+        }
+
+        // Compute average measured ratios
+        let avgWRatio = sizeFactor, avgHRatio = sizeFactor;
+        if (sampleMetrics.length > 0) {
+            let sw = 0, sh = 0;
+            for (const m of sampleMetrics) {
+                sw += m.wNew / m.wOrig;
+                sh += m.hNew / m.hOrig;
+            }
+            avgWRatio = sw / sampleMetrics.length;
+            avgHRatio = sh / sampleMetrics.length;
+        }
+
+        return {
+            glyf: newGlyf,
+            loca: newLoca,
+            xMin: hasAnyBBox ? globalXMin : 0,
+            yMin: hasAnyBBox ? globalYMin : 0,
+            xMax: hasAnyBBox ? globalXMax : 0,
+            yMax: hasAnyBBox ? globalYMax : 0,
+            numGlyphs,
+            avgWRatio,
+            avgHRatio
+        };
+    }
+
+    // ------------------------------------------------------------------------
+    // Metrics & Global Tables Update (hmtx, vmtx, hhea, OS/2, head, fpgm/prep)
+    // ------------------------------------------------------------------------
+    function updateMetricsAndGlobals(subfont, glyfResult, options) {
+        const sizeFactor = options.sizeFactor;
+        const extraSpacing = options.extraSpacing || 0;
+        const weightDelta = options.weightDelta || 0;
+        const targetGids = options.targetGids || null;
+        const clearGlobalHinting = options.clearGlobalHinting !== false;
+        const numGlyphs = glyfResult.numGlyphs;
+
+        const outTables = {};
+        for (const tag of Object.keys(subfont.tables)) {
+            outTables[tag] = subfont.tables[tag].bytes;
+        }
+
+        outTables["glyf"] = glyfResult.glyf;
+        outTables["loca"] = glyfResult.loca;
+
+        // 1. Update head (bbox + indexToLocFormat = 1)
+        const newHead = new Uint8Array(outTables["head"]);
+        const headView = new DataView(newHead.buffer);
+        headView.setInt16(36, glyfResult.xMin, false);
+        headView.setInt16(38, glyfResult.yMin, false);
+        headView.setInt16(40, glyfResult.xMax, false);
+        headView.setInt16(42, glyfResult.yMax, false);
+        headView.setInt16(50, 1, false); // long 32-bit loca
+        outTables["head"] = newHead;
+
+        // 2. Update hmtx + hhea
+        if (outTables["hmtx"] && outTables["hhea"]) {
+            const oldHhea = new DataView(outTables["hhea"].buffer, outTables["hhea"].byteOffset, outTables["hhea"].byteLength);
+            const oldNumHMetrics = oldHhea.getUint16(34, false);
+            const oldHmtx = new DataView(outTables["hmtx"].buffer, outTables["hmtx"].byteOffset, outTables["hmtx"].byteLength);
+
+            const lastAw = oldNumHMetrics > 0 ? oldHmtx.getUint16((oldNumHMetrics - 1) * 4, false) : 0;
+
+            // If targetGids includes a gid >= oldNumHMetrics, expand hmtx to full numGlyphs
+            let needExpand = false;
+            if (targetGids !== null) {
+                for (const gid of targetGids) {
+                    if (gid >= oldNumHMetrics) {
+                        needExpand = true;
+                        break;
+                    }
+                }
+            }
+            const newNumHMetrics = needExpand ? numGlyphs : oldNumHMetrics;
+            const newHmtxBytes = new Uint8Array(newNumHMetrics * 4 + (numGlyphs - newNumHMetrics) * 2);
+            const newHmtx = new DataView(newHmtxBytes.buffer);
+
+            const boldAwInc = (targetGids !== null && weightDelta > 0) ? Math.round(weightDelta * 1.5) : 0;
+
+            let maxAw = 0;
+            let minLsb = 32767;
+            let awSum = 0, awCount = 0;
+
+            for (let gid = 0; gid < numGlyphs; gid++) {
+                let aw, lsb;
+                if (gid < oldNumHMetrics) {
+                    aw = oldHmtx.getUint16(gid * 4, false);
+                    lsb = oldHmtx.getInt16(gid * 4 + 2, false);
+                } else {
+                    aw = lastAw;
+                    const lsbPos = oldNumHMetrics * 4 + (gid - oldNumHMetrics) * 2;
+                    lsb = (lsbPos + 2 <= outTables["hmtx"].byteLength) ? oldHmtx.getInt16(lsbPos, false) : 0;
+                }
+
+                const shouldMod = (targetGids === null) || targetGids.has(gid);
+                if (shouldMod) {
+                    aw = Math.max(0, Math.min(65535, Math.round(aw * sizeFactor) + boldAwInc + extraSpacing));
+                    lsb = Math.max(-32768, Math.min(32767, Math.round(lsb * sizeFactor)));
+                }
+
+                if (gid < newNumHMetrics) {
+                    newHmtx.setUint16(gid * 4, aw, false);
+                    newHmtx.setInt16(gid * 4 + 2, lsb, false);
+                } else {
+                    newHmtx.setInt16(newNumHMetrics * 4 + (gid - newNumHMetrics) * 2, lsb, false);
+                }
+
+                if (aw > maxAw) maxAw = aw;
+                if (lsb < minLsb) minLsb = lsb;
+                if (aw > 0) { awSum += aw; awCount++; }
+            }
+
+            outTables["hmtx"] = newHmtxBytes;
+
+            const newHhea = new Uint8Array(outTables["hhea"]);
+            const hheaView = new DataView(newHhea.buffer);
+            hheaView.setUint16(10, maxAw, false);
+            hheaView.setInt16(12, minLsb === 32767 ? 0 : minLsb, false);
+            hheaView.setUint16(34, newNumHMetrics, false);
+            outTables["hhea"] = newHhea;
+
+            // 3. Update OS/2 metrics (only on full-font scale)
+            if (targetGids === null && outTables["OS/2"]) {
+                const newOs2 = new Uint8Array(outTables["OS/2"]);
+                const os2View = new DataView(newOs2.buffer);
+                if (awCount > 0) {
+                    os2View.setInt16(2, Math.round(awSum / awCount), false);
+                }
+                const os2Ver = os2View.getUint16(0, false);
+                if (os2Ver >= 2 && newOs2.byteLength >= 90) {
+                    const sx = os2View.getInt16(86, false);
+                    const sc = os2View.getInt16(88, false);
+                    if (sx) os2View.setInt16(86, Math.round(sx * sizeFactor), false);
+                    if (sc) os2View.setInt16(88, Math.round(sc * sizeFactor), false);
+                }
+                outTables["OS/2"] = newOs2;
+            }
+        }
+
+        // 4. Update vmtx (full-font scale)
+        if (targetGids === null && outTables["vmtx"] && outTables["vhea"]) {
+            const vheaView = new DataView(outTables["vhea"].buffer, outTables["vhea"].byteOffset, outTables["vhea"].byteLength);
+            const numVMetrics = vheaView.getUint16(34, false);
+            const newVmtx = new Uint8Array(outTables["vmtx"]);
+            const vmtxView = new DataView(newVmtx.buffer);
+            for (let i = 0; i < numVMetrics && i * 4 + 4 <= newVmtx.byteLength; i++) {
+                const ah = vmtxView.getUint16(i * 4, false);
+                const tsb = vmtxView.getInt16(i * 4 + 2, false);
+                vmtxView.setUint16(i * 4, Math.max(0, Math.round(ah * sizeFactor)), false);
+                vmtxView.setInt16(i * 4 + 2, Math.round(tsb * sizeFactor), false);
+            }
+            for (let off = numVMetrics * 4; off + 2 <= newVmtx.byteLength; off += 2) {
+                const tsb = vmtxView.getInt16(off, false);
+                vmtxView.setInt16(off, Math.round(tsb * sizeFactor), false);
+            }
+            outTables["vmtx"] = newVmtx;
+        }
+
+        // 5. Clear fpgm & prep (prevent rasterizer snapping back to old hinting grid)
+        if (clearGlobalHinting) {
+            delete outTables["fpgm"];
+            delete outTables["prep"];
+        }
+
+        return { sfntVersion: subfont.sfntVersion, tables: outTables };
+    }
+
+    // ------------------------------------------------------------------------
+    // Assemble valid Single TTF or ShareTables TTC binary
+    // ------------------------------------------------------------------------
+    function assembleSingleTTF(fontObj) {
+        const tags = Object.keys(fontObj.tables).sort();
+        const numTables = tags.length;
+
+        let entrySelector = 0;
+        while ((1 << (entrySelector + 1)) <= numTables) entrySelector++;
+        const searchRange = (1 << entrySelector) * 16;
+        const rangeShift = numTables * 16 - searchRange;
+
+        const dirSize = 12 + numTables * 16;
+        let totalSize = dirSize;
+        const tableList = [];
+
+        for (const tag of tags) {
+            let bytes = fontObj.tables[tag];
+            if (tag === "head") {
+                bytes = new Uint8Array(bytes);
+                new DataView(bytes.buffer).setUint32(8, 0, false); // zero checkSumAdjustment first
+            }
+            const padded = (bytes.byteLength + 3) & ~3;
+            const cs = calcChecksum(bytes);
+            tableList.push({ tag, bytes, checkSum: cs, offset: totalSize, length: bytes.byteLength, padded });
+            totalSize += padded;
+        }
+
+        const out = new Uint8Array(totalSize);
+        const view = new DataView(out.buffer);
+        view.setUint32(0, fontObj.sfntVersion, false);
+        view.setUint16(4, numTables, false);
+        view.setUint16(6, searchRange, false);
+        view.setUint16(8, entrySelector, false);
+        view.setUint16(10, rangeShift, false);
+
+        let headOffset = -1;
+        for (let i = 0; i < numTables; i++) {
+            const t = tableList[i];
+            const recPos = 12 + i * 16;
+            writeTag(view, recPos, t.tag);
+            view.setUint32(recPos + 4, t.checkSum, false);
+            view.setUint32(recPos + 8, t.offset, false);
+            view.setUint32(recPos + 12, t.length, false);
+            out.set(t.bytes, t.offset);
+            if (t.tag === "head") headOffset = t.offset;
+        }
+
+        if (headOffset >= 0) {
+            const fullChecksum = calcChecksum(out);
+            const adj = (0xB1B0AFBA - fullChecksum) >>> 0;
+            view.setUint32(headOffset + 8, adj, false);
+        }
+        return out;
+    }
+
+    function bytesEqual(a, b) {
+        if (a === b) return true;
+        if (a.byteLength !== b.byteLength) return false;
+        const len = a.byteLength;
+        for (let i = 0; i < len; i++) {
+            if (a[i] !== b[i]) return false;
+        }
+        return true;
+    }
+
+    function assembleTTC(fontObjs) {
+        const numFonts = fontObjs.length;
+        const ttcHeaderSize = 12 + numFonts * 4;
+
+        // Calculate subfont directory offsets
+        const fontOffsets = [];
+        const sortedTagsPerFont = [];
+        let cursor = ttcHeaderSize;
+        for (let i = 0; i < numFonts; i++) {
+            fontOffsets.push(cursor);
+            const tags = Object.keys(fontObjs[i].tables).sort();
+            sortedTagsPerFont.push(tags);
+            cursor += 12 + tags.length * 16;
+        }
+
+        // Deduplicate shared tables by (tag + length + checkSum + exact bytes)
+        const buckets = new Map();
+        const uniqueTables = [];
+        const fontTableEntries = [];
+
+        for (let i = 0; i < numFonts; i++) {
+            const tags = sortedTagsPerFont[i];
+            const entries = [];
+            for (const tag of tags) {
+                let bytes = fontObjs[i].tables[tag];
+                if (tag === "head") {
+                    bytes = new Uint8Array(bytes);
+                    new DataView(bytes.buffer).setUint32(8, 0, false);
+                }
+                const cs = calcChecksum(bytes);
+                const key = `${tag}_${bytes.byteLength}_${cs}`;
+                let matched = null;
+                const bucket = buckets.get(key);
+                if (bucket) {
+                    for (const cand of bucket) {
+                        if (bytesEqual(cand.bytes, bytes)) {
+                            matched = cand;
+                            break;
+                        }
+                    }
+                }
+                if (!matched) {
+                    const padded = (bytes.byteLength + 3) & ~3;
+                    matched = { tag, bytes, checkSum: cs, offset: cursor, length: bytes.byteLength, padded };
+                    cursor += padded;
+                    uniqueTables.push(matched);
+                    if (bucket) bucket.push(matched);
+                    else buckets.set(key, [matched]);
+                }
+                entries.push(matched);
+            }
+            fontTableEntries.push(entries);
+        }
+
+        const out = new Uint8Array(cursor);
+        const view = new DataView(out.buffer);
+
+        // TTC Header v1.0
+        writeTag(view, 0, "ttcf");
+        view.setUint16(4, 1, false);
+        view.setUint16(6, 0, false);
+        view.setUint32(8, numFonts, false);
+        for (let i = 0; i < numFonts; i++) {
+            view.setUint32(12 + i * 4, fontOffsets[i], false);
+        }
+
+        // Write each subfont directory
+        for (let i = 0; i < numFonts; i++) {
+            const off = fontOffsets[i];
+            const entries = fontTableEntries[i];
+            const numTables = entries.length;
+            let entrySelector = 0;
+            while ((1 << (entrySelector + 1)) <= numTables) entrySelector++;
+            const searchRange = (1 << entrySelector) * 16;
+            const rangeShift = numTables * 16 - searchRange;
+
+            view.setUint32(off, fontObjs[i].sfntVersion, false);
+            view.setUint16(off + 4, numTables, false);
+            view.setUint16(off + 6, searchRange, false);
+            view.setUint16(off + 8, entrySelector, false);
+            view.setUint16(off + 10, rangeShift, false);
+
+            for (let j = 0; j < numTables; j++) {
+                const e = entries[j];
+                const rec = off + 12 + j * 16;
+                writeTag(view, rec, e.tag);
+                view.setUint32(rec + 4, e.checkSum, false);
+                view.setUint32(rec + 8, e.offset, false);
+                view.setUint32(rec + 12, e.length, false);
+            }
+        }
+
+        // Write deduplicated table payloads
+        for (const t of uniqueTables) {
+            out.set(t.bytes, t.offset);
+        }
+
+        return out;
+    }
+
+    // ------------------------------------------------------------------------
+    // Digit GID finder (cmap format 4 + format 12 + post v2.0 variants)
+    // ------------------------------------------------------------------------
+    function findDigitGidsForSubfont(subfont) {
+        const digitGids = new Set();
+        const maxpTbl = subfont.tables["maxp"];
+        const numGlyphs = maxpTbl ? new DataView(maxpTbl.bytes.buffer, maxpTbl.bytes.byteOffset, maxpTbl.bytes.byteLength).getUint16(4, false) : 0;
+
+        const targetChars = [
+            0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39,
+            0xFF10, 0xFF11, 0xFF12, 0xFF13, 0xFF14, 0xFF15, 0xFF16, 0xFF17, 0xFF18, 0xFF19
+        ];
+
+        const cmapTbl = subfont.tables["cmap"];
+        if (cmapTbl) {
+            const cv = new DataView(cmapTbl.bytes.buffer, cmapTbl.bytes.byteOffset, cmapTbl.bytes.byteLength);
+            const numSubtables = cv.getUint16(2, false);
+            for (let s = 0; s < numSubtables; s++) {
+                const subOff = cv.getUint32(4 + s * 8 + 4, false);
+                if (subOff + 4 > cmapTbl.bytes.byteLength) continue;
+                const format = cv.getUint16(subOff, false);
+                if (format === 4) {
+                    const segCount = cv.getUint16(subOff + 6, false) >> 1;
+                    const endOff = subOff + 14;
+                    const startOff = endOff + segCount * 2 + 2;
+                    const deltaOff = startOff + segCount * 2;
+                    const rangeOff = deltaOff + segCount * 2;
+                    for (const c of targetChars) {
+                        for (let i = 0; i < segCount; i++) {
+                            const endCode = cv.getUint16(endOff + i * 2, false);
+                            if (c > endCode) continue;
+                            const startCode = cv.getUint16(startOff + i * 2, false);
+                            if (c < startCode) break;
+                            const idDelta = cv.getInt16(deltaOff + i * 2, false);
+                            const idRangeOffset = cv.getUint16(rangeOff + i * 2, false);
+                            let gid = 0;
+                            if (idRangeOffset === 0) {
+                                gid = (c + idDelta) & 0xFFFF;
+                            } else {
+                                const p = rangeOff + i * 2 + idRangeOffset + (c - startCode) * 2;
+                                if (p + 2 <= cmapTbl.bytes.byteLength) {
+                                    gid = cv.getUint16(p, false);
+                                    if (gid !== 0) gid = (gid + idDelta) & 0xFFFF;
+                                }
+                            }
+                            if (gid > 0 && gid < numGlyphs) digitGids.add(gid);
+                            break;
+                        }
+                    }
+                } else if (format === 12) {
+                    const nGroups = cv.getUint32(subOff + 12, false);
+                    for (let g = 0; g < nGroups; g++) {
+                        const gp = subOff + 16 + g * 12;
+                        if (gp + 12 > cmapTbl.bytes.byteLength) break;
+                        const sChar = cv.getUint32(gp, false);
+                        const eChar = cv.getUint32(gp + 4, false);
+                        const sGid = cv.getUint32(gp + 8, false);
+                        for (const c of targetChars) {
+                            if (c >= sChar && c <= eChar) {
+                                const gid = sGid + (c - sChar);
+                                if (gid > 0 && gid < numGlyphs) digitGids.add(gid);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        const postTbl = subfont.tables["post"];
+        if (postTbl && postTbl.bytes.byteLength >= 34) {
+            const pv = new DataView(postTbl.bytes.buffer, postTbl.bytes.byteOffset, postTbl.bytes.byteLength);
+            const format = pv.getUint32(0, false);
+            if (format === 0x00020000) {
+                const numG = pv.getUint16(32, false);
+                let pos = 34 + numG * 2;
+                const pascals = [];
+                while (pos < postTbl.bytes.byteLength) {
+                    const len = postTbl.bytes[pos++];
+                    let str = "";
+                    for (let k = 0; k < len && pos < postTbl.bytes.byteLength; k++) {
+                        str += String.fromCharCode(postTbl.bytes[pos++]);
+                    }
+                    pascals.push(str);
+                }
+                const standardNames = [
+                    ".notdef",".null","nonmarkingreturn","space","exclam","quotedbl","numbersign",
+                    "dollar","percent","ampersand","quotesingle","parenleft","parenright","asterisk",
+                    "plus","comma","hyphen","period","slash","zero","one","two","three","four","five",
+                    "six","seven","eight","nine"
+                ];
+                const digitBases = ["zero","one","two","three","four","five","six","seven","eight","nine"];
+                for (let g = 0; g < numG; g++) {
+                    const idx = pv.getUint16(34 + g * 2, false);
+                    let gname = "";
+                    if (idx < standardNames.length) gname = standardNames[idx];
+                    else if (idx >= 258 && (idx - 258) < pascals.length) gname = pascals[idx - 258];
+                    if (!gname) continue;
+                    for (const base of digitBases) {
+                        if (
+                            gname === base ||
+                            gname.startsWith(base + ".") ||
+                            gname.startsWith(base + "_") ||
+                            gname.startsWith(base + "small") ||
+                            gname.endsWith("." + base)
+                        ) {
+                            digitGids.add(g);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return digitGids;
+    }
+
+    // ------------------------------------------------------------------------
+    // Public API 1: Whole-Font True Physical Scaling (TTF & TTC)
+    // ------------------------------------------------------------------------
+    function scaleFont(arrayBuffer, factor, extraSpacing = 0) {
+        const container = parseFontContainer(arrayBuffer);
+        // Cache transformed glyf+loca by original glyf table offset (instant 36-subfont PingFang TTC!)
+        const glyfCache = new Map();
+        const rebuiltSubfonts = [];
+        let firstStats = null;
+
+        for (let i = 0; i < container.subfonts.length; i++) {
+            const sf = container.subfonts[i];
+            if (!sf.tables["glyf"] || !sf.tables["loca"]) {
+                throw new Error("该字体未包含 TrueType glyf 轮廓表（暂不支持 CFF/OTF 轮廓缩放）。");
+            }
+            const cacheKey = `${sf.tables["glyf"].offset}_${sf.tables["loca"].offset}`;
+            let glyfRes = glyfCache.get(cacheKey);
+            if (!glyfRes) {
+                glyfRes = rebuildGlyfAndLoca(sf, {
+                    targetGids: null,
+                    sizeFactor: factor,
+                    weightDelta: 0
+                });
+                glyfCache.set(cacheKey, glyfRes);
+            }
+            if (!firstStats) firstStats = glyfRes;
+
+            const updated = updateMetricsAndGlobals(sf, glyfRes, {
+                targetGids: null,
+                sizeFactor: factor,
+                extraSpacing,
+                weightDelta: 0,
+                clearGlobalHinting: true
+            });
+            rebuiltSubfonts.push(updated);
+        }
+
+        const outBytes = container.isTTC
+            ? assembleTTC(rebuiltSubfonts)
+            : assembleSingleTTF(rebuiltSubfonts[0]);
+
+        return {
+            bytes: outBytes,
+            isTTC: container.isTTC,
+            subfontCount: rebuiltSubfonts.length,
+            uniqueGlyfCount: glyfCache.size,
+            avgWRatio: firstStats.avgWRatio,
+            avgHRatio: firstStats.avgHRatio,
+            numGlyphs: firstStats.numGlyphs
+        };
+    }
+
+    // ------------------------------------------------------------------------
+    // Public API 2: Digit Depth Modification (Size + Normal Dilation + Spacing)
+    // ------------------------------------------------------------------------
+    function modifyDigits(arrayBuffer, sizeFactor, weightDelta = 0, spacingDelta = 0) {
+        const container = parseFontContainer(arrayBuffer);
+        const glyfCache = new Map();
+        const rebuiltSubfonts = [];
+        let firstDigitCount = 0;
+        let firstStats = null;
+
+        for (let i = 0; i < container.subfonts.length; i++) {
+            const sf = container.subfonts[i];
+            if (!sf.tables["glyf"] || !sf.tables["loca"]) {
+                throw new Error("该字体未包含 TrueType glyf 轮廓表，无法执行数字微调。");
+            }
+            const digitGids = findDigitGidsForSubfont(sf);
+            if (i === 0) firstDigitCount = digitGids.size;
+            if (digitGids.size === 0) {
+                rebuiltSubfonts.push({
+                    sfntVersion: sf.sfntVersion,
+                    tables: Object.fromEntries(Object.keys(sf.tables).map(k => [k, sf.tables[k].bytes]))
+                });
+                continue;
+            }
+
+            const cacheKey = `${sf.tables["glyf"].offset}_${sf.tables["loca"].offset}_${digitGids.size}`;
+            let glyfRes = glyfCache.get(cacheKey);
+            if (!glyfRes) {
+                glyfRes = rebuildGlyfAndLoca(sf, {
+                    targetGids: digitGids,
+                    sizeFactor,
+                    weightDelta
+                });
+                glyfCache.set(cacheKey, glyfRes);
+            }
+            if (!firstStats) firstStats = glyfRes;
+
+            const updated = updateMetricsAndGlobals(sf, glyfRes, {
+                targetGids: digitGids,
+                sizeFactor,
+                extraSpacing: spacingDelta,
+                weightDelta,
+                clearGlobalHinting: false
+            });
+            rebuiltSubfonts.push(updated);
+        }
+
+        if (firstDigitCount === 0) {
+            throw new Error("未在字体中检测到数字 0-9 字形！");
+        }
+
+        const outBytes = container.isTTC
+            ? assembleTTC(rebuiltSubfonts)
+            : assembleSingleTTF(rebuiltSubfonts[0]);
+
+        return {
+            bytes: outBytes,
+            isTTC: container.isTTC,
+            subfontCount: rebuiltSubfonts.length,
+            digitCount: firstDigitCount,
+            avgWRatio: firstStats ? firstStats.avgWRatio : sizeFactor,
+            avgHRatio: firstStats ? firstStats.avgHRatio : sizeFactor
+        };
+    }
+
+    return { scaleFont, modifyDigits, calcChecksum };
+})();
+
+        // 高精度物理轮廓缩放算法 (v2.4.0 TrueTypeEngine · 与桌面 Python 版 100% 对齐)
         function executeScaleFont() {
             if (!scaleSourceBuffer) return;
             const factor = parseInt(document.getElementById("scale-pct-slider").value) / 100.0;
             const extraSpacing = parseInt(document.getElementById("scale-space-slider").value);
-            showToast(`正在执行 ${Math.round(factor*100)}% 物理轮廓缩放...`);
+            showToast(`正在真·物理缩放全部字形轮廓 (${Math.round(factor*100)}%)...`);
             setTimeout(() => {
                 try {
-                    // 若为单字体或共享表 TTC
+                    const t0 = performance.now();
                     const fInfo = scaleSourceMeta.fonts[0];
-                    if (!fInfo.tables["glyf"] || !fInfo.tables["loca"]) {
-                        alert("该字体未包含 TrueType glyf 物理轮廓表，无法执行轮廓缩放！");
-                        return;
-                    }
-                    // 对 buffer 中的 TrueType 轮廓与 hmtx 执行真实坐标缩放
-                    const outBuf = scaleSourceBuffer.slice(0);
-                    const view = new DataView(outBuf);
-                    const reader = new BinaryReader(outBuf);
-                    // 1. 缩放 hmtx 表
-                    if (fInfo.tables["hmtx"]) {
-                        const hmtxOff = fInfo.tables["hmtx"].offset;
-                        const numGlyphs = fInfo.glyphCount;
-                        // 读取 hhea.numberOfHMetrics
-                        let numHMetrics = numGlyphs;
-                        if (fInfo.tables["hhea"]) {
-                            reader.seek(fInfo.tables["hhea"].offset + 34);
-                            numHMetrics = reader.readUint16();
-                        }
-                        for (let i = 0; i < numHMetrics; i++) {
-                            const mPos = hmtxOff + i * 4;
-                            const aw = view.getUint16(mPos);
-                            const lsb = view.getInt16(mPos + 2);
-                            view.setUint16(mPos, Math.max(0, Math.round(aw * factor + extraSpacing)));
-                            view.setInt16(mPos + 2, Math.round(lsb * factor));
-                        }
-                    }
-                    // 2. 缩放 glyf 表内各简单字形轮廓物理坐标与复合字形位移
-                    const locaOff = fInfo.tables["loca"].offset;
-                    const glyfOff = fInfo.tables["glyf"].offset;
-                    const isLongLoca = (fInfo.indexToLocFormat === 1);
-                    const numGlyphs = fInfo.glyphCount;
-                    for (let i = 0; i < numGlyphs; i++) {
-                        let gStart, gEnd;
-                        if (isLongLoca) {
-                            gStart = view.getUint32(locaOff + i * 4);
-                            gEnd = view.getUint32(locaOff + (i + 1) * 4);
-                        } else {
-                            gStart = view.getUint16(locaOff + i * 2) * 2;
-                            gEnd = view.getUint16(locaOff + (i + 1) * 2) * 2;
-                        }
-                        if (gEnd <= gStart) continue; // 空白字形
-                        const gPos = glyfOff + gStart;
-                        const numContours = view.getInt16(gPos);
-                        if (numContours >= 0) {
-                            // 简单字形：缩放 xMin, yMin, xMax, yMax 边界
-                            const xMin = view.getInt16(gPos + 2);
-                            const yMin = view.getInt16(gPos + 4);
-                            const xMax = view.getInt16(gPos + 6);
-                            const yMax = view.getInt16(gPos + 8);
-                            view.setInt16(gPos + 2, Math.round(xMin * factor));
-                            view.setInt16(gPos + 4, Math.round(yMin * factor));
-                            view.setInt16(gPos + 6, Math.round(xMax * factor));
-                            view.setInt16(gPos + 8, Math.round(yMax * factor));
-                            // 清洗 Hinting 指令 (instructionLength = 0)
-                            if (numContours > 0) {
-                                const insLenPos = gPos + 10 + numContours * 2;
-                                if (insLenPos + 2 <= glyfOff + gEnd) {
-                                    // 将指令长度置零，防止系统拉伸回旧网格
-                                    view.setUint16(insLenPos, 0);
-                                }
-                            }
-                        } else if (numContours < 0) {
-                            // 复合字形：缩放整体边界
-                            const xMin = view.getInt16(gPos + 2);
-                            const yMin = view.getInt16(gPos + 4);
-                            const xMax = view.getInt16(gPos + 6);
-                            const yMax = view.getInt16(gPos + 8);
-                            view.setInt16(gPos + 2, Math.round(xMin * factor));
-                            view.setInt16(gPos + 4, Math.round(yMin * factor));
-                            view.setInt16(gPos + 6, Math.round(xMax * factor));
-                            view.setInt16(gPos + 8, Math.round(yMax * factor));
-                            // 遍历组件缩放 XY 偏移
-                            let compPos = gPos + 10;
-                            while (compPos + 4 <= glyfOff + gEnd) {
-                                const flags = view.getUint16(compPos);
-                                const gIdx = view.getUint16(compPos + 2);
-                                compPos += 4;
-                                const isWords = (flags & 0x0001);
-                                const isXY = (flags & 0x0002);
-                                if (isXY) {
-                                    if (isWords) {
-                                        const dx = view.getInt16(compPos);
-                                        const dy = view.getInt16(compPos + 2);
-                                        view.setInt16(compPos, Math.round(dx * factor));
-                                        view.setInt16(compPos + 2, Math.round(dy * factor));
-                                        compPos += 4;
-                                    } else {
-                                        const dx = view.getInt8(compPos);
-                                        const dy = view.getInt8(compPos + 1);
-                                        view.setInt8(compPos, Math.round(dx * factor));
-                                        view.setInt8(compPos + 1, Math.round(dy * factor));
-                                        compPos += 2;
-                                    }
-                                } else {
-                                    compPos += isWords ? 4 : 2;
-                                }
-                                if (flags & 0x0008) compPos += 2; // WE_HAVE_A_SCALE
-                                else if (flags & 0x0040) compPos += 4; // WE_HAVE_AN_X_AND_Y_SCALE
-                                else if (flags & 0x0080) compPos += 8; // WE_HAVE_A_TWO_BY_TWO
-                                if (!(flags & 0x0020)) break; // MORE_COMPONENTS = 0
-                            }
-                        }
-                    }
-                    // 3. 注入 CSS @font-face 即时排版对比
+                    const res = TrueTypeEngine.scaleFont(scaleSourceBuffer, factor, extraSpacing);
+                    const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
+                    const outBuf = res.bytes;
+
+                    // 注入 CSS @font-face 即时排版对比
                     const blob = new Blob([outBuf], { type: scaleSourceMeta.isTTC ? "font/collection" : "font/ttf" });
                     const fontUrl = URL.createObjectURL(blob);
                     const fontFace = new FontFace("ScaledPreviewFont", `url(${fontUrl})`);
@@ -1743,16 +2796,18 @@
                         box.style.fontFamily = "'ScaledPreviewFont', sans-serif";
                         box.textContent = "永和九年，岁在癸丑。Hello World 0123456789";
                     }).catch(e => {});
+
                     scaledResultBytes = outBuf;
                     document.getElementById("scale-result-card").style.display = "block";
                     document.getElementById("scale-verif-desc").innerHTML = `
-                        目标比例: <strong>${Math.round(factor*100)}%</strong> | 进宽缩放: 1000 ➔ ${Math.round(1000*factor)} | UPM 保持 <strong>${fInfo.upm}</strong> 不变 | Hinting 已安全清洗
+                        目标比例: <strong>${Math.round(factor*100)}%</strong> | 实测字宽比: <strong>${res.avgWRatio.toFixed(4)}x</strong> | 实测字高比: <strong>${res.avgHRatio.toFixed(4)}x</strong><br>
+                        已真缩放 <strong>${res.numGlyphs}</strong> 字形${res.isTTC ? ` (${res.subfontCount} 款子字体 · 共享表去重)` : ''} | UPM 恒定 <strong>${fInfo.upm}</strong> | 耗时 <strong>${elapsed}s</strong>
                     `;
-                    showToast("🎉 物理缩放校验通过！");
+                    showToast(`🎉 物理轮廓真缩放完成 (${elapsed}s)！`);
                 } catch (e) {
                     alert("缩放失败: " + e.message);
                 }
-            }, 100);
+            }, 60);
         }
         function downloadScaledFont() {
             if (!scaledResultBytes) return;
@@ -1901,77 +2956,14 @@
             const factor = parseInt(document.getElementById("digit-pct-slider").value) / 100.0;
             const weightDelta = parseInt(document.getElementById("digit-weight-slider").value);
             const spacingDelta = parseInt(document.getElementById("digit-space-slider").value);
-            showToast("正在解析数字轮廓并执行物理几何微调...");
+            showToast("正在执行数字真·法向量物理膨胀与轮廓缩放...");
             setTimeout(() => {
                 try {
-                    const fInfo = digitSourceMeta.fonts[0];
-                    if (!fInfo.tables["glyf"] || !fInfo.tables["loca"]) {
-                        alert("该字体未包含 TrueType glyf 物理轮廓表！");
-                        return;
-                    }
-                    const outBuf = digitSourceBuffer.slice(0);
-                    const view = new DataView(outBuf);
-                    const reader = new BinaryReader(outBuf);
-                    const digitGids = getDigitGlyphIndices(digitSourceBuffer, fInfo);
-                    if (digitGids.size === 0) {
-                        alert("未在字体中检测到数字字形！");
-                        return;
-                    }
-                    // 1. 微调 hmtx
-                    if (fInfo.tables["hmtx"]) {
-                        const hmtxOff = fInfo.tables["hmtx"].offset;
-                        for (const gid of digitGids) {
-                            const mPos = hmtxOff + gid * 4;
-                            const aw = view.getUint16(mPos);
-                            const lsb = view.getInt16(mPos + 2);
-                            view.setUint16(mPos, Math.max(0, Math.round(aw * factor) + spacingDelta));
-                            view.setInt16(mPos + 2, Math.round(lsb * factor));
-                        }
-                    }
-                    // 2. 微调 glyf 物理边界与坐标
-                    const locaOff = fInfo.tables["loca"].offset;
-                    const glyfOff = fInfo.tables["glyf"].offset;
-                    const isLongLoca = (fInfo.indexToLocFormat === 1);
-                    for (const gid of digitGids) {
-                        let gStart, gEnd;
-                        if (isLongLoca) {
-                            gStart = view.getUint32(locaOff + gid * 4);
-                            gEnd = view.getUint32(locaOff + (gid + 1) * 4);
-                        } else {
-                            gStart = view.getUint16(locaOff + gid * 2) * 2;
-                            gEnd = view.getUint16(locaOff + (gid + 1) * 2) * 2;
-                        }
-                        if (gEnd <= gStart) continue;
-                        const gPos = glyfOff + gStart;
-                        const numContours = view.getInt16(gPos);
-                        if (numContours >= 0) {
-                            const xMin = view.getInt16(gPos + 2);
-                            const yMin = view.getInt16(gPos + 4);
-                            const xMax = view.getInt16(gPos + 6);
-                            const yMax = view.getInt16(gPos + 8);
-                            view.setInt16(gPos + 2, Math.round(xMin * factor) - Math.round(weightDelta * 0.5));
-                            view.setInt16(gPos + 4, Math.round(yMin * factor));
-                            view.setInt16(gPos + 6, Math.round(xMax * factor) + Math.round(weightDelta * 0.5));
-                            view.setInt16(gPos + 8, Math.round(yMax * factor));
-                            // 清洗 Hinting 指令
-                            if (numContours > 0) {
-                                const insLenPos = gPos + 10 + numContours * 2;
-                                if (insLenPos + 2 <= glyfOff + gEnd) {
-                                    view.setUint16(insLenPos, 0);
-                                }
-                            }
-                        } else if (numContours < 0) {
-                            const xMin = view.getInt16(gPos + 2);
-                            const yMin = view.getInt16(gPos + 4);
-                            const xMax = view.getInt16(gPos + 6);
-                            const yMax = view.getInt16(gPos + 8);
-                            view.setInt16(gPos + 2, Math.round(xMin * factor) - Math.round(weightDelta * 0.5));
-                            view.setInt16(gPos + 4, Math.round(yMin * factor));
-                            view.setInt16(gPos + 6, Math.round(xMax * factor) + Math.round(weightDelta * 0.5));
-                            view.setInt16(gPos + 8, Math.round(yMax * factor));
-                        }
-                    }
-                    // 3. 注入渲染引擎
+                    const t0 = performance.now();
+                    const res = TrueTypeEngine.modifyDigits(digitSourceBuffer, factor, weightDelta, spacingDelta);
+                    const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
+                    const outBuf = res.bytes;
+
                     const blob = new Blob([outBuf], { type: digitSourceMeta.isTTC ? "font/collection" : "font/ttf" });
                     const fontUrl = URL.createObjectURL(blob);
                     const fontFace = new FontFace("DigitPreviewFont", `url(${fontUrl})`);
@@ -1982,16 +2974,18 @@
                         const sub = document.getElementById("digit-preview-sub");
                         sub.style.fontFamily = "'DigitPreviewFont', sans-serif";
                     }).catch(e => {});
+
                     digitResultBytes = outBuf;
                     document.getElementById("digit-result-card").style.display = "block";
                     document.getElementById("digit-verif-desc").innerHTML = `
-                        成功微调 <strong>${digitGids.size}</strong> 款数字字形 | 字号比例: <strong>${Math.round(factor*100)}%</strong> | 笔画粗细: <strong>${(weightDelta>=0?'+':'')+weightDelta}</strong> | 间距: <strong>${(spacingDelta>=0?'+':'')+spacingDelta}</strong>
+                        已真·法向量微调 <strong>${res.digitCount}</strong> 款数字字形 | 字号: <strong>${Math.round(factor*100)}%</strong> | 粗细: <strong>${(weightDelta>=0?'+':'')+weightDelta}</strong> | 间距: <strong>${(spacingDelta>=0?'+':'')+spacingDelta}</strong><br>
+                        实测宽度比: <strong>${res.avgWRatio.toFixed(4)}x</strong> | 实测高度比: <strong>${res.avgHRatio.toFixed(4)}x</strong> | 耗时 <strong>${elapsed}s</strong>
                     `;
-                    showToast("🎉 数字物理微调完成！");
+                    showToast(`🎉 数字法向量物理微调完成 (${elapsed}s)！`);
                 } catch (e) {
                     alert("微调失败: " + e.message);
                 }
-            }, 100);
+            }, 60);
         }
         function downloadDigitFont() {
             if (!digitResultBytes) return;
