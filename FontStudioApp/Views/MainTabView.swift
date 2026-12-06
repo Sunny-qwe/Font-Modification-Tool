@@ -122,31 +122,44 @@ struct MainTabView: View {
     }
 }
 
-struct CircularToolbarButton: View {
-    let systemImage: String
-    let action: () -> Void
+struct UnifiedToolbarPill: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let onReports: () -> Void
+    let onSettings: () -> Void
 
     var body: some View {
-        Button {
-            Haptics.light()
-            action()
-        } label: {
-            Image(systemName: systemImage)
-                .font(.system(size: 19, weight: .medium))
-                .foregroundColor(.primary)
-                .frame(width: 42, height: 42)
-                .background(
-                    Circle()
-                        .fill(Color(UIColor.secondarySystemGroupedBackground))
-                        .overlay(
-                            Circle()
-                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.7)
-                        )
-                        .shadow(color: Color.black.opacity(0.09), radius: 8, x: 0, y: 3)
-                )
-                .contentShape(Circle())
+        HStack(spacing: 18) {
+            Button {
+                Haptics.light()
+                onReports()
+            } label: {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundColor(Color.primary.opacity(0.78))
+                    .frame(width: 28, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                Haptics.light()
+                onSettings()
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundColor(Color.primary.opacity(0.78))
+                    .frame(width: 28, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 14)
+        .frame(height: 38)
+        .background(
+            Capsule(style: .continuous)
+                .fill(colorScheme == .dark ? Color(UIColor.secondarySystemGroupedBackground) : Color.white)
+                .shadow(color: Color.black.opacity(0.045), radius: 5, x: 0, y: 1.5)
+        )
         .fixedSize()
     }
 }
@@ -157,15 +170,15 @@ struct StudioToolbarModifier: ViewModifier {
     func body(content: Content) -> some View {
         content.toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                HStack(spacing: 10) {
-                    CircularToolbarButton(systemImage: "clock.arrow.circlepath") {
+                UnifiedToolbarPill(
+                    onReports: {
                         store.showReportsSheet = true
-                    }
-                    CircularToolbarButton(systemImage: "gearshape") {
+                    },
+                    onSettings: {
                         store.refreshExports()
                         store.showSettingsSheet = true
                     }
-                }
+                )
             }
         }
     }
