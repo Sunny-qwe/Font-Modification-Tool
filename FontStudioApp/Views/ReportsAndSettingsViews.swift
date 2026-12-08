@@ -15,7 +15,7 @@ struct ReportsSheetView: View {
                                 store.exportReportTXT()
                             }
                         } label: {
-                            Label("导出 TXT 报告", systemImage: "doc.text")
+                            Label("导出 TXT 报告", systemImage: "note.text")
                                 .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity)
                         }
