@@ -15,7 +15,11 @@ struct ReportsSheetView: View {
                                 store.exportReportTXT()
                             }
                         } label: {
-                            Label("导出 TXT 报告", systemImage: "note.text")
+                            Label {
+                                Text("导出 TXT 报告")
+                            } icon: {
+                                DocumentTextIcon()
+                            }
                                 .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity)
                         }
@@ -199,5 +203,31 @@ struct SettingsSheetView: View {
                 store.refreshExports()
             }
         }
+    }
+}
+
+/// 手绘的文档图标：不用 SF Symbol，因为 doc/note 系列符号在该设备上不渲染。
+/// 用形状画一个带横线的文档，颜色跟随按钮前景色（白色）。
+private struct DocumentTextIcon: View {
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 2)
+                .stroke(lineWidth: 1.7)
+                .frame(width: 13, height: 17)
+            VStack(alignment: .leading, spacing: 2.6) {
+                RoundedRectangle(cornerRadius: 0.8)
+                    .fill()
+                    .frame(width: 7.5, height: 1.5)
+                RoundedRectangle(cornerRadius: 0.8)
+                    .fill()
+                    .frame(width: 7.5, height: 1.5)
+                RoundedRectangle(cornerRadius: 0.8)
+                    .fill()
+                    .frame(width: 5, height: 1.5)
+            }
+            .padding(.top, 4.5)
+            .padding(.leading, 2.75)
+        }
+        .frame(width: 13, height: 17)
     }
 }
