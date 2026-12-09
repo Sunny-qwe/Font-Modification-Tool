@@ -207,7 +207,7 @@ struct SettingsSheetView: View {
 }
 
 /// 手绘的文档图标：不用 SF Symbol，因为 doc/note 系列符号在该设备上不渲染。
-/// 用形状画一个带横线的文档，颜色跟随按钮前景色（白色）。
+/// 用形状画一个带横线的文档，颜色显式设为白色——不依赖按钮前景色继承（实测继承会解析成 accent 蓝色，和蓝色按钮背景重叠）。
 private struct DocumentTextIcon: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -228,6 +228,7 @@ private struct DocumentTextIcon: View {
             .padding(.top, 4.5)
             .padding(.leading, 2.75)
         }
+        .foregroundStyle(.white)
         .frame(width: 13, height: 17)
     }
 }
