@@ -548,7 +548,108 @@ var TrueTypeEngine = (function () {
     }
 
     // ------------------------------------------------------------------------
-    // Normal-vector Dilation + Scaling (digit_modifier.py parity)
+    // TrueType Quadratic Bézier Corner Rounding (字体圆润化 / 尖角变圆体)
+    // ------------------------------------------------------------------------
+    function roundSimpleGlyphCorners(endPts, onCurve, xs, ys, roundnessPct, upm) {
+        if (!roundnessPct || roundnessPct <= 0) {
+            return { endPts, onCurve, xs, ys };
+        }
+        const t = Math.min(1.0, Math.max(0.0, roundnessPct / 100.0));
+        // Max fillet radius up to 7.8% of UPM (rounds full ~150-unit stroke ends cleanly into semicircles)
+        const radius = t * ((upm || 1000) * 0.078);
+        if (radius < 1.5) return { endPts, onCurve, xs, ys };
+
+        const outXs = [];
+        const outYs = [];
+        const outOn = [];
+        const outEndPts = [];
+        let start = 0;
+
+        for (let c = 0; c < endPts.length; c++) {
+            const end = endPts[c];
+            const N = end - start + 1;
+            if (N < 3) {
+                for (let k = start; k <= end; k++) {
+                    outXs.push(xs[k]); outYs.push(ys[k]); outOn.push(onCurve[k]);
+                }
+                if (outXs.length > 0) outEndPts.push(outXs.length - 1);
+                start = end + 1;
+                continue;
+            }
+
+            // Pass 1: Collapse near-duplicate points within 1 unit to prevent blocked fillets
+            const cXs = [], cYs = [], cOn = [];
+            for (let i = 0; i < N; i++) {
+                const idx = start + i;
+                if (cXs.length > 0 && Math.abs(xs[idx] - cXs[cXs.length - 1]) <= 1 && Math.abs(ys[idx] - cYs[cYs.length - 1]) <= 1) {
+                    if (onCurve[idx] === 1) cOn[cOn.length - 1] = 1;
+                    continue;
+                }
+                cXs.push(xs[idx]); cYs.push(ys[idx]); cOn.push(onCurve[idx]);
+            }
+            const M = cXs.length;
+            if (M < 3) {
+                for (let k = 0; k < M; k++) {
+                    outXs.push(cXs[k]); outYs.push(cYs[k]); outOn.push(cOn[k]);
+                }
+                if (outXs.length > 0) outEndPts.push(outXs.length - 1);
+                start = end + 1;
+                continue;
+            }
+
+            // Pass 2: True Quadratic Bézier Fillet at every sharp on-curve corner
+            for (let i = 0; i < M; i++) {
+                const prev = (i - 1 + M) % M;
+                const next = (i + 1) % M;
+
+                if (cOn[i] === 1) {
+                    const dx1 = cXs[i] - cXs[prev];
+                    const dy1 = cYs[i] - cYs[prev];
+                    const L1 = Math.hypot(dx1, dy1);
+                    const dx2 = cXs[next] - cXs[i];
+                    const dy2 = cYs[next] - cYs[i];
+                    const L2 = Math.hypot(dx2, dy2);
+
+                    if (L1 >= 3 && L2 >= 3) {
+                        const ux1 = dx1 / L1, uy1 = dy1 / L1;
+                        const ux2 = dx2 / L2, uy2 = dy2 / L2;
+                        const dot = ux1 * ux2 + uy1 * uy2;
+                        if (dot < 0.90) {
+                            const maxD1 = L1 * (cOn[prev] === 1 ? 0.48 : 0.36);
+                            const maxD2 = L2 * (cOn[next] === 1 ? 0.48 : 0.36);
+                            const d = Math.min(radius, maxD1, maxD2);
+                            if (d >= 1.5) {
+                                const ex = Math.round(cXs[i] - ux1 * d);
+                                const ey = Math.round(cYs[i] - uy1 * d);
+                                const ox = Math.round(cXs[i] + ux2 * d);
+                                const oy = Math.round(cYs[i] + uy2 * d);
+                                outXs.push(ex, cXs[i], ox);
+                                outYs.push(ey, cYs[i], oy);
+                                outOn.push(1, 0, 1);
+                                continue;
+                            }
+                        }
+                    }
+                }
+
+                outXs.push(cXs[i]);
+                outYs.push(cYs[i]);
+                outOn.push(cOn[i]);
+            }
+            outEndPts.push(outXs.length - 1);
+            start = end + 1;
+        }
+
+        return {
+            endPts: Uint16Array.from(outEndPts),
+            onCurve: Uint8Array.from(outOn),
+            xs: Int32Array.from(outXs),
+            ys: Int32Array.from(outYs)
+        };
+    }
+
+    // ------------------------------------------------------------------------
+    // Normal-vector Dilation + Scaling (digit_modifier.py parity + safe norm)
     // ------------------------------------------------------------------------
     function transformCoordsDigit(endPts, xs, ys, sizeFactor, weightDelta) {
         const n = xs.length;
@@ -734,12 +835,14 @@ var TrueTypeEngine = (function () {
         const glyfView = new DataView(glyfTbl.bytes.buffer, glyfTbl.bytes.byteOffset, glyfTbl.bytes.byteLength);
 
         const numGlyphs = maxpView.getUint16(4, false);
+        const upm = headView.getUint16(18, false) || 1000;
         const isLongLoca = headView.getInt16(50, false) === 1;
 
         const targetGids = options.targetGids || null;
         const sizeFactor = options.sizeFactor !== undefined ? options.sizeFactor : 1.0;
         const weightDelta = options.weightDelta || 0;
         const yOffset = options.yOffset || 0;
+        const roundness = options.roundness || 0;
         const customOverrideMap = options.customOverrideMap || null; // Map<gid, { bytes, xMin, yMin, xMax, yMax }>
 
         const glyphChunks = new Array(numGlyphs);
@@ -748,6 +851,7 @@ var TrueTypeEngine = (function () {
 
         let curOffset = 0;
         let globalXMin = 32767, globalYMin = 32767, globalXMax = -32768, globalYMax = -32768;
+        let maxPoints = 0, maxContours = 0;
         let hasAnyBBox = false;
         const sampleMetrics = [];
 
@@ -763,6 +867,8 @@ var TrueTypeEngine = (function () {
                     if (ov.yMin < globalYMin) globalYMin = ov.yMin;
                     if (ov.xMax > globalXMax) globalXMax = ov.xMax;
                     if (ov.yMax > globalYMax) globalYMax = ov.yMax;
+                    if (ov.pointCount && ov.pointCount > maxPoints) maxPoints = ov.pointCount;
+                    if (ov.contourCount && ov.contourCount > maxContours) maxContours = ov.contourCount;
                     hasAnyBBox = true;
                 } else {
                     glyphChunks[gid] = null;
@@ -803,12 +909,14 @@ var TrueTypeEngine = (function () {
             const origXMax = glyfView.getInt16(gStart + 6, false);
             const origYMax = glyfView.getInt16(gStart + 8, false);
 
+            const upmScale = (targetGids === null) ? (upm / 1000.0) : 1.0;
+            const effWeight = weightDelta * upmScale;
             let res;
             if (numContours > 0) {
                 const decoded = decodeSimpleGlyph(glyfTbl.bytes, gStart, numContours);
                 let newXs, newYs;
-                if (weightDelta !== 0) {
-                    const t = transformCoordsDigit(decoded.endPts, decoded.xs, decoded.ys, sizeFactor, weightDelta);
+                if (effWeight !== 0) {
+                    const t = transformCoordsDigit(decoded.endPts, decoded.xs, decoded.ys, sizeFactor, effWeight);
                     newXs = t.xs; newYs = t.ys;
                 } else {
                     newXs = new Int32Array(decoded.xs.length);
@@ -821,7 +929,18 @@ var TrueTypeEngine = (function () {
                 if (yOffset !== 0) {
                     for (let i = 0; i < newYs.length; i++) newYs[i] += yOffset;
                 }
-                res = encodeSimpleGlyph(decoded.endPts, decoded.onCurve, newXs, newYs);
+                let finalEndPts = decoded.endPts;
+                let finalOnCurve = decoded.onCurve;
+                if (roundness > 0) {
+                    const r = roundSimpleGlyphCorners(finalEndPts, finalOnCurve, newXs, newYs, roundness, upm * sizeFactor);
+                    finalEndPts = r.endPts;
+                    finalOnCurve = r.onCurve;
+                    newXs = r.xs;
+                    newYs = r.ys;
+                }
+                if (newXs.length > maxPoints) maxPoints = newXs.length;
+                if (finalEndPts.length > maxContours) maxContours = finalEndPts.length;
+                res = encodeSimpleGlyph(finalEndPts, finalOnCurve, newXs, newYs);
             } else if (numContours < 0) {
                 res = scaleCompositeGlyph(glyfTbl.bytes, gStart, gEnd, sizeFactor);
                 if (yOffset !== 0 && res.bytes.byteLength >= 10) {
@@ -883,6 +1002,8 @@ var TrueTypeEngine = (function () {
             xMax: hasAnyBBox ? globalXMax : 0,
             yMax: hasAnyBBox ? globalYMax : 0,
             numGlyphs,
+            maxPoints,
+            maxContours,
             avgWRatio,
             avgHRatio
         };
@@ -901,6 +1022,21 @@ var TrueTypeEngine = (function () {
         for (const tag of Object.keys(subfont.tables)) outTables[tag] = subfont.tables[tag].bytes;
         outTables["glyf"] = glyfResult.glyf;
         outTables["loca"] = glyfResult.loca;
+
+        // Update maxp.maxPoints / maxContours if corner rounding or decomposition increased point count
+        if (outTables["maxp"] && outTables["maxp"].byteLength >= 10 && (glyfResult.maxPoints > 0 || glyfResult.maxContours > 0)) {
+            const newMaxp = new Uint8Array(outTables["maxp"]);
+            const mv = new DataView(newMaxp.buffer);
+            const oldMaxPts = mv.getUint16(6, false);
+            const oldMaxCnt = mv.getUint16(8, false);
+            if (glyfResult.maxPoints > oldMaxPts) mv.setUint16(6, Math.min(65535, glyfResult.maxPoints), false);
+            if (glyfResult.maxContours > oldMaxCnt) mv.setUint16(8, Math.min(65535, glyfResult.maxContours), false);
+            if (newMaxp.byteLength >= 14) {
+                const oldCompPts = mv.getUint16(10, false);
+                if (glyfResult.maxPoints * 2 > oldCompPts) mv.setUint16(10, Math.min(65535, Math.max(oldCompPts, glyfResult.maxPoints * 2)), false);
+            }
+            outTables["maxp"] = newMaxp;
+        }
 
         const newHead = new Uint8Array(outTables["head"]);
         const headView = new DataView(newHead.buffer);
@@ -930,8 +1066,9 @@ var TrueTypeEngine = (function () {
             const newNumHMetrics = needExpand ? numGlyphs : oldNumHMetrics;
             const newHmtxBytes = new Uint8Array(newNumHMetrics * 4 + (numGlyphs - newNumHMetrics) * 2);
             const newHmtx = new DataView(newHmtxBytes.buffer);
+            const subUpm = headView.getUint16(18, false) || 1000;
             const boldAwInc = weightDelta > 0
-                ? Math.round(weightDelta * (targetGids !== null ? 1.5 : 1.2))
+                ? Math.round(weightDelta * (targetGids !== null ? 1.5 : 1.2 * (subUpm / 1000.0)))
                 : 0;
 
             let maxAw = 0, minLsb = 32767, awSum = 0, awCount = 0;
@@ -1225,7 +1362,7 @@ var TrueTypeEngine = (function () {
     // ------------------------------------------------------------------------
     // Public API 1: Whole-Font True Physical Scaling
     // ------------------------------------------------------------------------
-    function scaleFont(arrayBuffer, factor, extraSpacing = 0, weightDelta = 0, yOffset = 0) {
+    function scaleFont(arrayBuffer, factor, extraSpacing = 0, weightDelta = 0, yOffset = 0, roundness = 0) {
         const container = parseFontContainer(arrayBuffer);
         const glyfCache = new Map();
         const rebuiltSubfonts = [];
@@ -1237,7 +1374,7 @@ var TrueTypeEngine = (function () {
             const cacheKey = `${sf.tables["glyf"].offset}_${sf.tables["loca"].offset}`;
             let glyfRes = glyfCache.get(cacheKey);
             if (!glyfRes) {
-                glyfRes = rebuildGlyfAndLoca(sf, { targetGids: null, sizeFactor: factor, weightDelta, yOffset });
+                glyfRes = rebuildGlyfAndLoca(sf, { targetGids: null, sizeFactor: factor, weightDelta, yOffset, roundness });
                 glyfCache.set(cacheKey, glyfRes);
             }
             if (!firstStats) firstStats = glyfRes;
@@ -1255,9 +1392,9 @@ var TrueTypeEngine = (function () {
     }
 
     // ------------------------------------------------------------------------
-    // Public API 2: Digit Depth Modification
+    // Public API 2: Digit Depth Modification (Size + Weight + Spacing + Roundness)
     // ------------------------------------------------------------------------
-    function modifyDigits(arrayBuffer, sizeFactor, weightDelta = 0, spacingDelta = 0) {
+    function modifyDigits(arrayBuffer, sizeFactor, weightDelta = 0, spacingDelta = 0, roundness = 0) {
         const container = parseFontContainer(arrayBuffer);
         const glyfCache = new Map();
         const rebuiltSubfonts = [];
@@ -1278,7 +1415,7 @@ var TrueTypeEngine = (function () {
             const cacheKey = `${sf.tables["glyf"].offset}_${sf.tables["loca"].offset}_${digitGids.size}`;
             let glyfRes = glyfCache.get(cacheKey);
             if (!glyfRes) {
-                glyfRes = rebuildGlyfAndLoca(sf, { targetGids: digitGids, sizeFactor, weightDelta });
+                glyfRes = rebuildGlyfAndLoca(sf, { targetGids: digitGids, sizeFactor, weightDelta, roundness });
                 glyfCache.set(cacheKey, glyfRes);
             }
             if (!firstStats) firstStats = glyfRes;
@@ -1333,6 +1470,7 @@ var TrueTypeEngine = (function () {
         const flipH = !!params.flipH;
         const flipV = !!params.flipV;
         const spacingDelta = params.spacingDelta || 0;
+        const roundness = params.roundness || 0;
 
         const container = parseFontContainer(arrayBuffer);
         const glyfCache = new Map();
@@ -1402,11 +1540,26 @@ var TrueTypeEngine = (function () {
                     start = end + 1;
                 }
 
-                const encoded = encodeSimpleGlyph(flat.endPts, flat.onCurve, newXs, newYs);
+                const upm = headView.getUint16(18, false) || 1000;
+                let finalEndPts = flat.endPts;
+                let finalOnCurve = flat.onCurve;
+                let finalXs = newXs;
+                let finalYs = newYs;
+                if (roundness > 0) {
+                    const r = roundSimpleGlyphCorners(finalEndPts, finalOnCurve, finalXs, finalYs, roundness, upm * sfFactor);
+                    finalEndPts = r.endPts;
+                    finalOnCurve = r.onCurve;
+                    finalXs = r.xs;
+                    finalYs = r.ys;
+                }
+
+                const encoded = encodeSimpleGlyph(finalEndPts, finalOnCurve, finalXs, finalYs);
+                encoded.pointCount = finalXs.length;
+                encoded.contourCount = finalEndPts.length;
                 const ovMap = new Map([[gid, encoded]]);
                 glyfRes = rebuildGlyfAndLoca(sf, { customOverrideMap: ovMap });
                 glyfCache.set(cacheKey, glyfRes);
-                lastSummary = { gid, char: String.fromCodePoint(code), code, bbox: [encoded.xMin, encoded.yMin, encoded.xMax, encoded.yMax], points: newXs.length };
+                lastSummary = { gid, char: String.fromCodePoint(code), code, bbox: [encoded.xMin, encoded.yMin, encoded.xMax, encoded.yMax], points: finalXs.length };
             }
 
             const [origAw, origLsb] = readHmtxForGid(sf, gid);

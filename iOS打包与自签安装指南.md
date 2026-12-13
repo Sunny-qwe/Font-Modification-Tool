@@ -1,8 +1,8 @@
 # Font Studio iOS IPA 云打包与自签安装指南
 
-本工程是 **Font Studio v3.2.0 轻量独立离线版** 的原生 iOS（Swift + `WKWebView`）封装工程，具备以下原生特性：
+本工程是 **Font Studio v3.3.0 纯原生离线版** 的 iOS（100% 原生 SwiftUI + CoreText + JavaScriptCore）工程，具备以下原生特性：
 
-- **100% 离线运行**：内置完整纯前端字体二进制解析与编辑引擎（TTF↔TTC 转换合并、TTC 拆分/ZIP 导出、实际 `glyf` 物理轮廓缩放、数字深度微调、字体体检、实时预览），以及 3 张高清对比参考图（支持全屏弹窗查看）。
+- **100% 离线运行**：内置完整字体二进制解析与编辑引擎（TTF↔TTC 转换合并、TTC 拆分/ZIP 导出、实际 `glyf` 物理轮廓缩放、**全局字体粗细调节与贝塞尔圆润度改造**、锁屏数字深度微调、单字修符与图片转字形、中英双语混排融合、字名改名、SHA-256 体检与实时预览），以及 3 张高清对比参考图（支持全屏弹窗查看）。
 - **大文件分片原生导出**：导出 30MB+ 苹方 `.ttc` 时采用 1.5MB 分片流式写入 iOS 沙盒，杜绝 WebView 内存崩溃，导出完成自动弹出 iOS 原生分享面板（支持一键「存储到文件」/ AirDrop / 发送到 Filza、巨魔等）。
 - **iPhone「文件」App 原生集成**：已开启 `UIFileSharingEnabled` 与 `LSSupportsOpeningDocumentsInPlace`，所有导出的字体文件都会自动留存在 **`文件 App → 我的 iPhone → Font Studio → Exports`**，并在 App 右上角「📂 已导出」中可随时再次分享或清理。
 - **体积轻巧**：编译后的 `.ipa` 约 **2 ~ 4 MB**，极速自签。
@@ -34,7 +34,7 @@ git push -u origin main
 1. 推送完成后，打开你的 GitHub 仓库页面，点击顶部 **Actions** 选项卡；
 2. 点击正在运行或已变绿的 **Build FontStudio iOS IPA** 任务（也可以手动点右侧 **Run workflow** 触发）；
 3. 等约 2 分钟构建完成后，拉到页面最底部的 **Artifacts** 区域；
-4. 点击 **`FontStudio-v3.2.0-iOS-IPA`** 下载，解压即可获得 **`FontStudio-v3.2.0-iOS.ipa`**！
+4. 点击 **`FontStudio-v3.3.0-iOS-IPA`** 下载，解压即可获得 **`FontStudio-v3.3.0-iOS.ipa`**！
 
 ---
 
@@ -53,7 +53,7 @@ open FontStudio.xcodeproj
 
 ## 苹果手机自签安装方式
 
-拿到 `FontStudio-v3.2.0-iOS.ipa` 后，可任选以下方式安装到 iPhone：
+拿到 `FontStudio-v3.3.0-iOS.ipa` 后，可任选以下方式安装到 iPhone：
 
 1. **巨魔商店（TrollStore，永久免签推荐）**：直接将 `.ipa` 分享到 TrollStore 安装，永久有效不掉签。
 2. **AltStore / SideStore（免费个人 Apple ID 自签）**：在手机上直接导入 `.ipa` 自签安装（7 天自动续签）。

@@ -10,6 +10,7 @@ struct DigitView: View {
     @State private var digitPct: Double = 90
     @State private var weightDelta: Double = 35
     @State private var spacingDelta: Double = 20
+    @State private var digitRoundness: Double = 0
 
     @State private var isProcessing = false
     @State private var result: DigitResult? = nil
@@ -82,10 +83,10 @@ struct DigitView: View {
                                 .font(.headline)
 
                             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                                presetBtn("🍎 锁屏时钟推荐", sub: "90% · 粗+35 · 距+20", pct: 90, w: 35, sp: 20, tint: .blue)
-                                presetBtn("📐 纯 90% 等比", sub: "90% · 粗0 · 距0", pct: 90, w: 0, sp: 0, tint: .teal)
-                                presetBtn("✨ 纤细精致风", sub: "88% · 粗-15 · 距-10", pct: 88, w: -15, sp: -10, tint: .purple)
-                                presetBtn("💪 醒目大粗体", sub: "100% · 粗+60 · 距+30", pct: 100, w: 60, sp: 30, tint: .orange)
+                                presetBtn("🍎 锁屏时钟推荐", sub: "90% · 粗+35 · 距+20", pct: 90, w: 35, sp: 20, r: 0, tint: .blue)
+                                presetBtn("🫧 软萌圆体时钟", sub: "90% · 粗+30 · 圆85%", pct: 90, w: 30, sp: 15, r: 85, tint: .pink)
+                                presetBtn("✨ 纤细精致风", sub: "88% · 粗-15 · 距-10", pct: 88, w: -15, sp: -10, r: 15, tint: .purple)
+                                presetBtn("💪 醒目大粗圆", sub: "100% · 粗+55 · 圆60%", pct: 100, w: 55, sp: 25, r: 60, tint: .orange)
                             }
 
                             Divider().padding(.vertical, 4)
@@ -124,6 +125,19 @@ struct DigitView: View {
                                         .foregroundColor(.accentColor)
                                 }
                                 Slider(value: $spacingDelta, in: -100...100, step: 5)
+                            }
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text("4. 数字圆润程度（圆体时钟）")
+                                        .font(.subheadline)
+                                    Spacer()
+                                    Text("\(Int(digitRoundness))%")
+                                        .font(.subheadline.weight(.bold).monospacedDigit())
+                                        .foregroundColor(.pink)
+                                }
+                                Slider(value: $digitRoundness, in: 0...100, step: 5)
+                                    .tint(.pink)
                             }
 
                             PrimaryActionButton(
@@ -182,12 +196,13 @@ struct DigitView: View {
         }
     }
 
-    private func presetBtn(_ title: String, sub: String, pct: Double, w: Double, sp: Double, tint: Color) -> some View {
+    private func presetBtn(_ title: String, sub: String, pct: Double, w: Double, sp: Double, r: Double, tint: Color) -> some View {
         Button {
             Haptics.light()
             digitPct = pct
             weightDelta = w
             spacingDelta = sp
+            digitRoundness = r
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.caption.weight(.bold)).foregroundColor(tint)
@@ -226,9 +241,10 @@ struct DigitView: View {
         let factor = digitPct / 100.0
         let w = weightDelta
         let sp = Int(spacingDelta)
+        let r = digitRoundness
         Task {
             do {
-                let res = try await JSEngineBridge.shared.modifyDigits(data: src.data, sizeFactor: factor, weightDelta: w, spacingDelta: sp)
+                let res = try await JSEngineBridge.shared.modifyDigits(data: src.data, sizeFactor: factor, weightDelta: w, spacingDelta: sp, roundness: r)
                 let ttf = try await JSEngineBridge.shared.previewTTFData(from: res.data)
                 previewCGFont = FontStudioStore.makeCGFont(fromTTFData: ttf)
                 result = res

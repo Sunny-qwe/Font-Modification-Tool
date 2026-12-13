@@ -69,6 +69,7 @@ struct GlyphInspectInfo {
 struct GlyphTransformParams {
     var scalePct: Double = 100
     var boldDelta: Double = 0
+    var roundness: Double = 0
     var xOffset: Int = 0
     var yOffset: Int = 0
     var slantDeg: Double = 0
@@ -408,12 +409,12 @@ final class JSEngineBridge {
         }
     }
 
-    func scaleFont(data: Data, factor: Double, extraSpacing: Int, weightDelta: Double = 0, yOffset: Int = 0) async throws -> ScaleResult {
+    func scaleFont(data: Data, factor: Double, extraSpacing: Int, weightDelta: Double = 0, yOffset: Int = 0, roundness: Double = 0) async throws -> ScaleResult {
         try await runAsync {
             let t0 = CFAbsoluteTimeGetCurrent()
             let (ctx, eng) = try self.ensureEngine()
             let ab = try self.makeArrayBuffer(from: data, in: ctx)
-            let res = try self.invoke("scaleFont", args: [ab, factor, extraSpacing, weightDelta, yOffset], in: ctx, engine: eng)
+            let res = try self.invoke("scaleFont", args: [ab, factor, extraSpacing, weightDelta, yOffset, roundness], in: ctx, engine: eng)
             let outData = try self.extractData(from: res.forProperty("bytes"), in: ctx)
             return ScaleResult(
                 data: outData,
@@ -427,12 +428,12 @@ final class JSEngineBridge {
         }
     }
 
-    func modifyDigits(data: Data, sizeFactor: Double, weightDelta: Double, spacingDelta: Int) async throws -> DigitResult {
+    func modifyDigits(data: Data, sizeFactor: Double, weightDelta: Double, spacingDelta: Int, roundness: Double = 0) async throws -> DigitResult {
         try await runAsync {
             let t0 = CFAbsoluteTimeGetCurrent()
             let (ctx, eng) = try self.ensureEngine()
             let ab = try self.makeArrayBuffer(from: data, in: ctx)
-            let res = try self.invoke("modifyDigits", args: [ab, sizeFactor, weightDelta, spacingDelta], in: ctx, engine: eng)
+            let res = try self.invoke("modifyDigits", args: [ab, sizeFactor, weightDelta, spacingDelta, roundness], in: ctx, engine: eng)
             let outData = try self.extractData(from: res.forProperty("bytes"), in: ctx)
             return DigitResult(
                 data: outData,
@@ -478,6 +479,7 @@ final class JSEngineBridge {
             let jsParams: [String: Any] = [
                 "scalePct": params.scalePct,
                 "boldDelta": params.boldDelta,
+                "roundness": params.roundness,
                 "xOffset": params.xOffset,
                 "yOffset": params.yOffset,
                 "slantDeg": params.slantDeg,
@@ -496,7 +498,7 @@ final class JSEngineBridge {
                 data: outData,
                 isTTC: res.forProperty("isTTC")?.toBool() ?? false,
                 subfontCount: Int(res.forProperty("subfontCount")?.toInt32() ?? 1),
-                description: "已修改「\(ch)」(GID #\(gid) · \(pts) 点) | 缩放 \(Int(params.scalePct))% · 粗细 \(params.boldDelta >= 0 ? "+" : "")\(Int(params.boldDelta)) · 斜体 \(Int(params.slantDeg))°",
+                description: "已修改「\(ch)」(GID #\(gid) · \(pts) 点) | 缩放 \(Int(params.scalePct))% · 粗细 \(params.boldDelta >= 0 ? "+" : "")\(Int(params.boldDelta)) · 圆润 \(Int(params.roundness))% · 斜体 \(Int(params.slantDeg))°",
                 sampleText: "\(ch) \(ch) · 永 A 0 8",
                 fileTag: "单字_\(ch)",
                 elapsed: elapsed

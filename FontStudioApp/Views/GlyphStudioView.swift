@@ -169,6 +169,7 @@ struct GlyphStudioView: View {
 
             sliderRow("独立缩放比例", "\(Int(params.scalePct))%", value: $params.scalePct, range: 30...250, step: 1)
             sliderRow("法向量粗细 (Bold)", "\(params.boldDelta >= 0 ? "+" : "")\(Int(params.boldDelta))", value: $params.boldDelta, range: -80...120, step: 5)
+            sliderRow("单字圆润程度 (尖角变圆)", "\(Int(params.roundness))%", value: $params.roundness, range: 0...100, step: 5)
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {

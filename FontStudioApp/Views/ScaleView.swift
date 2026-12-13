@@ -15,6 +15,7 @@ struct ScaleView: View {
     @State private var scalePct: Double = 90
     @State private var extraSpacing: Double = 0
     @State private var globalWeight: Double = 0
+    @State private var globalRoundness: Double = 0
     @State private var globalYOffset: Double = 0
     @State private var isProcessing = false
     @State private var result: ScaleResult? = nil
@@ -112,13 +113,37 @@ struct ScaleView: View {
                     // Sliders
                     if sourceFile != nil {
                         StudioCard {
-                            Text("物理几何缩放参数")
-                                .font(.headline)
+                            HStack {
+                                Text("字号 · 粗细 · 圆润 · 基线")
+                                    .font(.headline)
+                                Spacer()
+                                Button("重置") {
+                                    Haptics.light()
+                                    scalePct = 100
+                                    globalWeight = 0
+                                    globalRoundness = 0
+                                    extraSpacing = 0
+                                    globalYOffset = 0
+                                }
+                                .font(.caption.weight(.semibold))
+                            }
+
+                            // Style quick presets (Weight + Roundness + Size)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    stylePresetPill("🫧 软萌圆体", pct: 95, w: 8, round: 75, color: .pink)
+                                    stylePresetPill("🧁 极圆胖嘟嘟", pct: 95, w: 18, round: 100, color: .purple)
+                                    stylePresetPill("💪 饱满加粗", pct: 100, w: 22, round: 15, color: .orange)
+                                    stylePresetPill("✨ 纤细秀气", pct: 95, w: -14, round: 10, color: .teal)
+                                    stylePresetPill("⭐ 90%原味", pct: 90, w: 0, round: 0, color: .blue)
+                                }
+                                .padding(.vertical, 2)
+                            }
 
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
-                                    Text("字形轮廓缩放比例")
-                                        .font(.subheadline)
+                                    Label("1. 字形缩放比例", systemImage: "arrow.up.left.and.arrow.down.right")
+                                        .font(.subheadline.weight(.medium))
                                     Spacer()
                                     Text("\(Int(scalePct))%")
                                         .font(.subheadline.weight(.bold).monospacedDigit())
@@ -129,7 +154,33 @@ struct ScaleView: View {
 
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
-                                    Text("额外字间距增量 (进宽微调)")
+                                    Label("2. 字体粗细调节（变细 / 加粗）", systemImage: "bold")
+                                        .font(.subheadline.weight(.medium))
+                                    Spacer()
+                                    Text(weightLabelText)
+                                        .font(.subheadline.weight(.bold).monospacedDigit())
+                                        .foregroundColor(.orange)
+                                }
+                                Slider(value: $globalWeight, in: -50...80, step: 2)
+                                    .tint(.orange)
+                            }
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Label("3. 字体圆润程度（尖角变圆体）", systemImage: "circle.dashed")
+                                        .font(.subheadline.weight(.medium))
+                                    Spacer()
+                                    Text("\(Int(globalRoundness))%")
+                                        .font(.subheadline.weight(.bold).monospacedDigit())
+                                        .foregroundColor(.pink)
+                                }
+                                Slider(value: $globalRoundness, in: 0...100, step: 5)
+                                    .tint(.pink)
+                            }
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text("4. 额外字间距增量")
                                         .font(.subheadline)
                                     Spacer()
                                     Text("\(extraSpacing >= 0 ? "+" : "")\(Int(extraSpacing)) 单位")
@@ -141,19 +192,7 @@ struct ScaleView: View {
 
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
-                                    Text("全局笔画粗细 (解决细体发虚)")
-                                        .font(.subheadline)
-                                    Spacer()
-                                    Text("\(globalWeight >= 0 ? "+" : "")\(Int(globalWeight))")
-                                        .font(.subheadline.weight(.bold).monospacedDigit())
-                                        .foregroundColor(.accentColor)
-                                }
-                                Slider(value: $globalWeight, in: -40...80, step: 5)
-                            }
-
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text("全局基线上下微调 (Y 偏移)")
+                                    Text("5. 全局基线上下微调 (Y 偏移)")
                                         .font(.subheadline)
                                     Spacer()
                                     Text("\(globalYOffset >= 0 ? "+" : "")\(Int(globalYOffset)) 单位")
@@ -164,8 +203,8 @@ struct ScaleView: View {
                             }
 
                             PrimaryActionButton(
-                                title: "启动 \(Int(scalePct))% 物理轮廓真缩放",
-                                icon: "arrow.up.left.and.arrow.down.right",
+                                title: "执行轮廓处理（缩放 / 粗细 / 圆润）",
+                                icon: "wand.and.stars",
                                 isLoading: isProcessing
                             ) {
                                 runScale()
@@ -237,7 +276,7 @@ struct ScaleView: View {
                 .padding(.bottom, 100)
             }
             .background(Color(UIColor.systemGroupedBackground))
-            .navigationTitle("轮廓物理缩放")
+            .navigationTitle("字号 · 粗细 · 圆润")
             .studioToolbar()
         }
         .navigationViewStyle(.stack)
@@ -259,6 +298,32 @@ struct ScaleView: View {
                 loadFont(routed.file)
             }
         }
+    }
+
+    private var weightLabelText: String {
+        let w = Int(globalWeight)
+        if w == 0 { return "原粗细 (0)" }
+        return w > 0 ? "加粗 +\(w)" : "变细 \(w)"
+    }
+
+    private func stylePresetPill(_ title: String, pct: Double, w: Double, round: Double, color: Color) -> some View {
+        Button {
+            Haptics.light()
+            withAnimation(.spring(response: 0.25)) {
+                scalePct = pct
+                globalWeight = w
+                globalRoundness = round
+            }
+        } label: {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundColor(color)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(color.opacity(0.12))
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private func previewThumbBtn(_ label: String, icon: String, color: Color, file: String) -> some View {
@@ -316,21 +381,22 @@ struct ScaleView: View {
         let factor = scalePct / 100.0
         let sp = Int(extraSpacing)
         let w = globalWeight
+        let r = globalRoundness
         let yOff = Int(globalYOffset)
         Task {
             do {
-                let res = try await JSEngineBridge.shared.scaleFont(data: src.data, factor: factor, extraSpacing: sp, weightDelta: w, yOffset: yOff)
+                let res = try await JSEngineBridge.shared.scaleFont(data: src.data, factor: factor, extraSpacing: sp, weightDelta: w, yOffset: yOff, roundness: r)
                 let previewTTF = try await JSEngineBridge.shared.previewTTFData(from: res.data)
                 scaledCGFont = FontStudioStore.makeCGFont(fromTTFData: previewTTF)
                 result = res
 
                 let ext = res.isTTC ? ".ttc" : ".ttf"
                 let base = (src.name as NSString).deletingPathExtension
-                let suffix = (w != 0 ? "_粗\(Int(w))" : "") + (yOff != 0 ? "_基线\(yOff)" : "")
+                let suffix = (w != 0 ? "_粗\(Int(w))" : "") + (r > 0 ? "_圆\(Int(r))%" : "") + (yOff != 0 ? "_基线\(yOff)" : "")
                 let outName = "\(base)_\(Int(scalePct))%字号\(suffix)\(ext)"
                 store.recordTask(
-                    mode: "实际字形物理缩放 / 加粗 / 基线",
-                    summary: "比例 \(Int(scalePct))% · 粗细 \(Int(w)) · 基线 \(yOff) | 实测宽 \(String(format: "%.4f", res.avgWRatio))x / 高 \(String(format: "%.4f", res.avgHRatio))x",
+                    mode: "字号缩放 / 粗细 / 圆润化",
+                    summary: "比例 \(Int(scalePct))% · 粗细 \(Int(w)) · 圆润 \(Int(r))% · 基线 \(yOff) | 实测宽 \(String(format: "%.4f", res.avgWRatio))x",
                     inputNames: [src.name],
                     outputName: outName,
                     outputData: res.data,
@@ -349,8 +415,9 @@ struct ScaleView: View {
         let ext = res.isTTC ? ".ttc" : ".ttf"
         let base = ((sourceFile?.name ?? "Font") as NSString).deletingPathExtension
         let w = Int(globalWeight)
+        let r = Int(globalRoundness)
         let yOff = Int(globalYOffset)
-        let suffix = (w != 0 ? "_粗\(w)" : "") + (yOff != 0 ? "_基线\(yOff)" : "")
+        let suffix = (w != 0 ? "_粗\(w)" : "") + (r > 0 ? "_圆\(r)%" : "") + (yOff != 0 ? "_基线\(yOff)" : "")
         let outName = "\(base)_\(Int(scalePct))%字号\(suffix)\(ext)"
         _ = try? store.saveAndShare(data: res.data, filename: outName)
     }
