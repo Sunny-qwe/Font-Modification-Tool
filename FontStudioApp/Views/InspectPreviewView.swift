@@ -189,7 +189,9 @@ struct InspectPreviewView: View {
                             StatusBadge(text: status, color: statusColor)
                         }
                         infoRow("字体家族 / 样式", "\(sf.family) · \(sf.subfamily)")
+                        infoRow("原生字重 (OS/2)", "\(sf.weightClass) · \(sf.weightLabel)")
                         infoRow("基准 UPM / 字形数", "UPM \(sf.upm) · \(sf.glyphCount) 字形")
+                        infoRow("上下基线 / 平均字宽", "上 \(sf.ascender) / 下 \(sf.descender) · 宽 \(sf.avgCharWidth > 0 ? "\(sf.avgCharWidth)" : "—")")
                         infoRow("轮廓格式 / 数据表", "\(rep?.outlineFormat ?? sf.outlineFormat) (\(rep?.tableCount ?? sf.tableCount) 表)")
                         infoRow("复合字形数量", "\(rep?.compositeCount ?? 0) 个")
                         HStack(spacing: 6) {

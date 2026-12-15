@@ -1880,6 +1880,56 @@ var TrueTypeEngine = (function () {
             psName = (pick[6] && pick[6].v) || "";
         }
         const outlineFormat = sf.tables["glyf"] ? "TrueType (glyf)" : ((sf.tables["CFF "] || sf.tables["CFF2"]) ? "OpenType (CFF)" : "未知");
+
+        // Read original font typographic metrics (OS/2, hhea, post, hmtx fallback)
+        let weightClass = 400, widthClass = 5, avgCharWidth = 0, capHeight = 0, xHeight = 0;
+        if (sf.tables["OS/2"] && sf.tables["OS/2"].bytes.byteLength >= 8) {
+            const ob = sf.tables["OS/2"].bytes;
+            const ov = new DataView(ob.buffer, ob.byteOffset, ob.byteLength);
+            const os2Ver = ov.getUint16(0, false);
+            avgCharWidth = ov.getInt16(2, false);
+            const wc = ov.getUint16(4, false);
+            if (wc >= 100 && wc <= 1000) weightClass = wc;
+            const wdc = ov.getUint16(6, false);
+            if (wdc >= 1 && wdc <= 9) widthClass = wdc;
+            if (os2Ver >= 2 && ob.byteLength >= 90) {
+                xHeight = ov.getInt16(86, false);
+                capHeight = ov.getInt16(88, false);
+            }
+        }
+        let ascender = Math.round(upm * 0.8), descender = -Math.round(upm * 0.2), lineGap = 0;
+        if (sf.tables["hhea"] && sf.tables["hhea"].bytes.byteLength >= 10) {
+            const hb = sf.tables["hhea"].bytes;
+            const hv = new DataView(hb.buffer, hb.byteOffset, hb.byteLength);
+            ascender = hv.getInt16(4, false);
+            descender = hv.getInt16(6, false);
+            lineGap = hv.getInt16(8, false);
+        }
+        if (avgCharWidth <= 0 && sf.tables["hmtx"] && sf.tables["hhea"] && glyphCount > 1) {
+            const numH = new DataView(sf.tables["hhea"].bytes.buffer, sf.tables["hhea"].bytes.byteOffset, sf.tables["hhea"].bytes.byteLength).getUint16(34, false);
+            const hmtxV = new DataView(sf.tables["hmtx"].bytes.buffer, sf.tables["hmtx"].bytes.byteOffset, sf.tables["hmtx"].bytes.byteLength);
+            const sampleN = Math.min(numH, 256);
+            let sumAw = 0, cntAw = 0;
+            for (let g = 1; g < sampleN; g++) {
+                const aw = hmtxV.getUint16(g * 4, false);
+                if (aw > 0) { sumAw += aw; cntAw++; }
+            }
+            if (cntAw > 0) avgCharWidth = Math.round(sumAw / cntAw);
+        }
+        let italicAngle = 0;
+        if (sf.tables["post"] && sf.tables["post"].bytes.byteLength >= 8) {
+            const pb = sf.tables["post"].bytes;
+            const pv = new DataView(pb.buffer, pb.byteOffset, pb.byteLength);
+            italicAngle = Math.round((pv.getInt32(4, false) / 65536.0) * 10) / 10;
+        }
+        const weightNames = {
+            100: "Thin 极细", 200: "ExtraLight 特细", 300: "Light 细体",
+            400: "Regular 常规", 500: "Medium 中等", 600: "SemiBold 中粗",
+            700: "Bold 粗体", 800: "ExtraBold 特粗", 900: "Black 黑体"
+        };
+        const nearestW = Math.max(100, Math.min(900, Math.round(weightClass / 100) * 100));
+        const weightLabel = weightNames[nearestW] || "Regular 常规";
+
         return {
             index,
             family: family || fallbackName || `Font_${index + 1}`,
@@ -1889,7 +1939,17 @@ var TrueTypeEngine = (function () {
             upm,
             glyphCount,
             outlineFormat,
-            tableCount: Object.keys(sf.tables).length
+            tableCount: Object.keys(sf.tables).length,
+            weightClass,
+            weightLabel,
+            widthClass,
+            avgCharWidth,
+            ascender,
+            descender,
+            lineGap,
+            capHeight,
+            xHeight,
+            italicAngle
         };
     }
 

@@ -12,7 +12,7 @@ struct ScaleView: View {
     @State private var showPicker = false
     @State private var sourceFile: PickedFile? = nil
     @State private var sourceMeta: FontMetadataResult? = nil
-    @State private var scalePct: Double = 90
+    @State private var scalePct: Double = 100
     @State private var extraSpacing: Double = 0
     @State private var globalWeight: Double = 0
     @State private var globalRoundness: Double = 0
@@ -95,18 +95,8 @@ struct ScaleView: View {
                             showPicker = true
                         }
 
-                        if let meta = sourceMeta, let f0 = meta.fonts.first {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(f0.fullName).font(.subheadline.weight(.semibold))
-                                    Text("\(meta.isTTC ? "\(meta.fontCount) 款子字体" : "单字体") · \(f0.glyphCount) 字形 · UPM \(f0.upm)")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                Spacer()
-                                StatusBadge(text: f0.outlineFormat, color: .blue)
-                            }
-                            .padding(.top, 4)
+                        if let meta = sourceMeta {
+                            OriginalFontMetricsGrid(meta: meta)
                         }
                     }
 
@@ -364,6 +354,11 @@ struct ScaleView: View {
                 sourceFile = file
                 sourceMeta = meta
                 origCGFont = FontStudioStore.makeCGFont(fromTTFData: ttfPreview)
+                scalePct = 100
+                globalWeight = 0
+                globalRoundness = 0
+                extraSpacing = 0
+                globalYOffset = 0
                 result = nil
                 scaledCGFont = nil
                 Haptics.success()

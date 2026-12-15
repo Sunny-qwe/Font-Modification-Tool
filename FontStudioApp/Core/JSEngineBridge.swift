@@ -14,6 +14,15 @@ struct SubfontMeta: Identifiable, Hashable {
     let glyphCount: Int
     let outlineFormat: String
     let tableCount: Int
+    let weightClass: Int
+    let weightLabel: String
+    let avgCharWidth: Int
+    let ascender: Int
+    let descender: Int
+    let lineGap: Int
+    let capHeight: Int
+    let xHeight: Int
+    let italicAngle: Double
 }
 
 struct FontMetadataResult {
@@ -329,7 +338,16 @@ final class JSEngineBridge {
                         upm: Int(f.forProperty("upm")?.toInt32() ?? 1000),
                         glyphCount: Int(f.forProperty("glyphCount")?.toInt32() ?? 0),
                         outlineFormat: f.forProperty("outlineFormat")?.toString() ?? "TrueType",
-                        tableCount: Int(f.forProperty("tableCount")?.toInt32() ?? 0)
+                        tableCount: Int(f.forProperty("tableCount")?.toInt32() ?? 0),
+                        weightClass: Int(f.forProperty("weightClass")?.toInt32() ?? 400),
+                        weightLabel: f.forProperty("weightLabel")?.toString() ?? "Regular 常规",
+                        avgCharWidth: Int(f.forProperty("avgCharWidth")?.toInt32() ?? 0),
+                        ascender: Int(f.forProperty("ascender")?.toInt32() ?? 800),
+                        descender: Int(f.forProperty("descender")?.toInt32() ?? -200),
+                        lineGap: Int(f.forProperty("lineGap")?.toInt32() ?? 0),
+                        capHeight: Int(f.forProperty("capHeight")?.toInt32() ?? 0),
+                        xHeight: Int(f.forProperty("xHeight")?.toInt32() ?? 0),
+                        italicAngle: f.forProperty("italicAngle")?.toDouble() ?? 0
                     ))
                 }
             }

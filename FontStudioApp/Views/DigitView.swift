@@ -7,9 +7,9 @@ struct DigitView: View {
     @State private var sourceFile: PickedFile? = nil
     @State private var sourceMeta: FontMetadataResult? = nil
 
-    @State private var digitPct: Double = 90
-    @State private var weightDelta: Double = 35
-    @State private var spacingDelta: Double = 20
+    @State private var digitPct: Double = 100
+    @State private var weightDelta: Double = 0
+    @State private var spacingDelta: Double = 0
     @State private var digitRoundness: Double = 0
 
     @State private var isProcessing = false
@@ -69,18 +69,27 @@ struct DigitView: View {
                             showPicker = true
                         }
 
-                        if let meta = sourceMeta, let f0 = meta.fonts.first {
-                            Text("已就绪：\(f0.fullName) · \(meta.isTTC ? "\(meta.fontCount) 款子字体" : "单字体") · UPM \(f0.upm)")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                        if let meta = sourceMeta {
+                            OriginalFontMetricsGrid(meta: meta)
                         }
                     }
 
                     // Presets + Sliders
                     if sourceFile != nil {
                         StudioCard {
-                            Text("一键专业预设")
-                                .font(.headline)
+                            HStack {
+                                Text("一键专业预设")
+                                    .font(.headline)
+                                Spacer()
+                                Button("重置原样") {
+                                    Haptics.light()
+                                    digitPct = 100
+                                    weightDelta = 0
+                                    spacingDelta = 0
+                                    digitRoundness = 0
+                                }
+                                .font(.caption.weight(.semibold))
+                            }
 
                             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                                 presetBtn("🍎 锁屏时钟推荐", sub: "90% · 粗+35 · 距+20", pct: 90, w: 35, sp: 20, r: 0, tint: .blue)
@@ -225,6 +234,10 @@ struct DigitView: View {
                 sourceFile = file
                 sourceMeta = meta
                 previewCGFont = FontStudioStore.makeCGFont(fromTTFData: ttf)
+                digitPct = 100
+                weightDelta = 0
+                spacingDelta = 0
+                digitRoundness = 0
                 result = nil
                 Haptics.success()
             } catch {

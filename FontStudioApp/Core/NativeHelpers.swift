@@ -362,3 +362,54 @@ func formatByteSize(_ bytes: Int) -> String {
         return String(format: "%.1f KB", Double(bytes) / 1024.0)
     }
 }
+
+struct OriginalFontMetricsGrid: View {
+    let meta: FontMetadataResult
+
+    var body: some View {
+        if let f0 = meta.fonts.first {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(f0.fullName)
+                            .font(.subheadline.weight(.bold))
+                            .lineLimit(1)
+                        Text("原字体原生参数 · \(meta.isTTC ? "TTC 共 \(meta.fontCount) 款" : "单字体 TTF/OTF")")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    StatusBadge(text: f0.outlineFormat, color: .blue)
+                }
+
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+                    metricPill("原生字重", "\(f0.weightClass) · \(f0.weightLabel)")
+                    metricPill("基准 UPM / 字形", "\(f0.upm) · \(f0.glyphCount) 字形")
+                    metricPill("上下基线 (hhea)", "上 \(f0.ascender) / 下 \(f0.descender)")
+                    metricPill("平均字宽 / 行高", "\(f0.avgCharWidth > 0 ? "\(f0.avgCharWidth)" : "—") / \(f0.ascender - f0.descender + f0.lineGap)")
+                }
+            }
+            .padding(10)
+            .background(Color(UIColor.tertiarySystemFill).opacity(0.75))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.top, 4)
+        }
+    }
+
+    private func metricPill(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+            Text(value)
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(Color(UIColor.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}

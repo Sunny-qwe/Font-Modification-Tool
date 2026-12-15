@@ -62,10 +62,8 @@ struct GlyphStudioView: View {
                         ) {
                             showFontPicker = true
                         }
-                        if let meta = sourceMeta, let f0 = meta.fonts.first {
-                            Text("已就绪：\(f0.fullName) · \(meta.isTTC ? "\(meta.fontCount) 款子字体" : "单字体") · UPM \(f0.upm)")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                        if let meta = sourceMeta {
+                            OriginalFontMetricsGrid(meta: meta)
                         }
                     }
 
@@ -314,6 +312,7 @@ struct GlyphStudioView: View {
                 let meta = try await JSEngineBridge.shared.parseMetadata(data: file.data, filename: file.name)
                 sourceFile = file
                 sourceMeta = meta
+                params = GlyphTransformParams()
                 locatedInfo = nil
                 result = nil
                 Haptics.success()
